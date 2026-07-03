@@ -5,6 +5,10 @@ Due to different technology stacks, the configuration is split into multiple git
 
 **Note:** All repositories on GitHub are only a mirror. The main work is done on my self-hosted GitLab instance, which has two self-hosted GitLab runners attached and Renovate configured.
 
+## Documentation
+
+- [Networking](networking/README.md): current state of all networking infrastructure (IPAM, pfSense, BGP/Kubernetes, DNS, VPN) and its gotchas
+
 ## Homelab repositories
 
 - [homelab-terraform](https://github.com/QuantumDancer/homelab-terraform): Terraform configuration to create new VMs on my Proxmox instance (and for an AWS KMS key to auto-unseal my HashiCorp Vault instance)
