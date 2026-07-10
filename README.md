@@ -8,6 +8,7 @@ Due to different technology stacks, the configuration is split into multiple git
 ## Documentation
 
 - [Networking](networking/README.md): current state of all networking infrastructure (IPAM, pfSense, BGP/Kubernetes, DNS, VPN) and its gotchas
+- [Backups](backups/README.md): two-layer backup strategy (daily restic application backups + weekly Proxmox vzdump) to a Hetzner Storage Box, restore procedures, gotchas
 
 ## Homelab repositories
 
