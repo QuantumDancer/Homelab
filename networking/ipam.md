@@ -47,11 +47,10 @@ PORT3=`igc1`, PORT4=`igc0`.
 
 ### 192.168.10.0/24 — LAN (VLAN 10)
 
-| IP  | Host                                |
-| --- | ----------------------------------- |
-| .1  | pfSense                             |
-| .10 | sw-01-mt (MikroTik CRS310-8G+2S+IN) |
-| .21 | proxmox-01 (web UI :8006)           |
+| IP  | Host                      |
+| --- | ------------------------- |
+| .1  | pfSense                   |
+| .21 | proxmox-01 (web UI :8006) |
 
 ### 192.168.11.0/24 — ADM_VPN (WireGuard, deprecated)
 
@@ -66,9 +65,17 @@ PORT3=`igc1`, PORT4=`igc0`.
 | IP        | Host                                                                     |
 | --------- | ------------------------------------------------------------------------ |
 | .1        | pfSense                                                                  |
+| .10       | sw-01-mt (MikroTik CRS310-8G+2S+IN) — switch management interface        |
 | .21       | proxmox-01-mgt                                                           |
 | .22       | proxmox-01-kvm — JetKVM attached to the Proxmox host (Minis Forum MS-01) |
 | .240–.254 | DHCP pool (Kea)                                                          |
+
+`sw-01-mt` is a pure L2 switch and carries a **single** management IP here, with its
+default gateway set to `192.168.20.1`. It previously had stray management addresses on
+VLAN 10 (`.10.10`) and VLAN 30 (`.30.10`) as well; the VLAN 30 one collided with the
+paperless VIP (see below) and the multi-homing broke off-subnet access, so management was
+consolidated onto this VLAN. A managed switch should hold one management IP whose VLAN
+matches its default gateway.
 
 ### 192.168.30.0/24 — VM (VLAN 30)
 
@@ -80,7 +87,7 @@ Talos additionally pinned in the machine config.
 | --------- | ------------------- | ---- | ------------- | --------------------------------------------------------------------------------------------------------------------- |
 | .1        | pfSense (opt4 "VM") | —    | —             | Gateway, BGP peer, DNS                                                                                                |
 | .2        | packer              | 302  | stopped       | Packer builder (work paused, not abandoned)                                                                           |
-| .10       | keepalived VIP      | —    | dormant       | HAProxy VIP for paperless-ngx; :6443 K8s API passthrough flagged for removal ([load-balancers.md](load-balancers.md)) |
+| .10       | keepalived VIP      | —    | on-demand     | **Reserved** — HAProxy VIP for paperless-ngx (`paperless.home.rottlr.de`), held by lb1; :6443 K8s API passthrough flagged for removal ([load-balancers.md](load-balancers.md)) |
 | .11       | lb1                 | 311  | **stopped**   | HAProxy MASTER                                                                                                        |
 | .12       | lb2                 | 312  | **stopped**   | HAProxy BACKUP                                                                                                        |
 | .21       | vault1              | 321  | running       | HashiCorp Vault (:8200)                                                                                               |
@@ -96,6 +103,14 @@ Talos additionally pinned in the machine config.
 | .60       | container1          | 360  | stopped       | Podman host (paperless-ngx)                                                                                           |
 | .240–.254 | DHCP pool           | —    | —             | Kea; static mappings exist for talos1–3 (belt-and-braces, they use static IPs anyway)                                 |
 | 1351–1353 | talos\*-data VMs    |      | never started | Disk-holder VMs (`vm_id + 1000` convention)                                                                           |
+
+> **`192.168.30.10` is a reserved VIP — do not assign it to any host or switch management
+> interface.** It is the keepalived/HAProxy virtual IP fronting `paperless.home.rottlr.de`,
+> owned by lb1 while the load-balancer stack is powered on (on-demand, see
+> [load-balancers.md](load-balancers.md)). The VIP lives only as a secondary address on lb1's
+> `eth0`, so when lb1 is off nothing answers ARP for it — which is exactly how the MikroTik
+> switch (`sw-01-mt`) came to squat on it and break paperless over HTTPS. Anything reaching
+> `.30.10` must go through lb1's HAProxy.
 
 ### 192.168.31.0/24 — K8s LoadBalancer VIPs (prod)
 

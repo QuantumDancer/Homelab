@@ -1,11 +1,21 @@
-# Load Balancers (HAProxy + keepalived) — currently dormant
+# Load Balancers (HAProxy + keepalived) — on-demand
 
-⚠ **State as of 2026-07-03: `lb1` and `lb2` VMs are stopped.** The VIP
-`192.168.30.10` and everything behind it is down. The stack's only remaining purpose is
-fronting **paperless-ngx** on `container1` (also currently stopped); Kubernetes ingress
-does **not** depend on it — that runs via Cilium BGP + Gateway API
+ℹ **This stack is powered on only when it's needed, not run 24/7.** Its sole purpose is
+fronting **paperless-ngx**, so `lb1`, `lb2`, and `container1` (the Podman host running
+paperless) are normally **stopped** and started on demand — usually just `lb1` alone.
+Expect the VIP `192.168.30.10` and `paperless.home.rottlr.de` to be unreachable whenever
+those VMs are off; that is normal, not a fault.
+
+`lb2` and the keepalived MASTER/BACKUP failover are kept primarily as a **learning
+exercise** — a single `lb1` serves paperless fine on its own. Kubernetes ingress does
+**not** depend on any of this; that runs via Cilium BGP + Gateway API
 ([kubernetes.md](kubernetes.md)). The `.10:6443` K8s API passthrough is **flagged for
 removal**. This page documents the stack as configured in `homelab-ansible`.
+
+> ⚠ Because the VIP exists only as a secondary address on `lb1`'s `eth0`, nothing answers
+> ARP for `192.168.30.10` while `lb1` is off. Keep that address **reserved** — do not let
+> another host or switch borrow it (a MikroTik switch management IP once did, which broke
+> paperless over HTTPS; see [ipam.md](ipam.md)).
 
 ## Layout
 
