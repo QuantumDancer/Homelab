@@ -10,10 +10,10 @@ file — this document refers to them as `<main>`, `<sub1>`, `<sub2>`, `<sub3>`.
 
 ## Strategy: two layers
 
-| Layer | What | Tool | Cadence | Retention | Protects against |
-| ----- | ---- | ---- | ------- | --------- | ---------------- |
-| 1 — application (primary) | GitLab data + config, Paperless documents + metadata | restic over SFTP (port 23), encrypted + deduplicated | daily (GitLab 02:00, Paperless 03:00) | 7 daily / 4 weekly / 3 monthly | data loss, bad migrations, accidental deletion — application-consistent |
-| 2 — full VM (disaster recovery) | gitlab1 (VMID 330), container1 (VMID 360) disk images | Proxmox vzdump → CIFS mount | weekly (Sat 04:00) | keep-last 4 | host/disk loss; fast "restore VM, boot" recovery — crash-consistent only |
+| Layer                           | What                                                  | Tool                                                 | Cadence                               | Retention                      | Protects against                                                         |
+| ------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- | ------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| 1 — application (primary)       | GitLab data + config, Paperless documents + metadata  | restic over SFTP (port 23), encrypted + deduplicated | daily (GitLab 02:00, Paperless 03:00) | 7 daily / 4 weekly / 3 monthly | data loss, bad migrations, accidental deletion — application-consistent  |
+| 2 — full VM (disaster recovery) | gitlab1 (VMID 330), container1 (VMID 360) disk images | Proxmox vzdump → CIFS mount                          | weekly (Sat 04:00)                    | keep-last 4                    | host/disk loss; fast "restore VM, boot" recovery — crash-consistent only |
 
 Both layers tolerate the Proxmox host being **powered off irregularly**: the restic jobs
 are systemd timers with `Persistent=true` (missed runs fire shortly after next boot) and
@@ -47,14 +47,36 @@ graph LR
 One **sub-account per consumer**, each chrooted to its own directory with its own
 credential, so a compromised host can only reach its own backups:
 
-| Sub-account | Home | Auth | Used by |
-| ----------- | ---- | ---- | ------- |
-| `<sub1>` | `/backups/gitlab` | SSH key (ed25519) | gitlab1 (restic repo `restic`) |
-| `<sub2>` | `/backups/paperless` | SSH key (ed25519) | container1 (restic repo `restic`) |
-| `<sub3>` | `/backups/proxmox` | password (CIFS has no key auth) | proxmox-01 (PVE storage `storagebox`) |
+| Sub-account | Home                 | Auth                            | Used by                               |
+| ----------- | -------------------- | ------------------------------- | ------------------------------------- |
+| `<sub1>`    | `/backups/gitlab`    | SSH key (ed25519)               | gitlab1 (restic repo `restic`)        |
+| `<sub2>`    | `/backups/paperless` | SSH key (ed25519)               | container1 (restic repo `restic`)     |
+| `<sub3>`    | `/backups/proxmox`   | password (CIFS has no key auth) | proxmox-01 (PVE storage `storagebox`) |
 
-The quota is shared box-wide across sub-accounts. Weekly full VM images dominate usage;
-watch the total after the first few vzdump runs (4 × 2 compressed VM images).
+The quota is shared box-wide across sub-accounts. Weekly full VM images dominate usage —
+see [Capacity](#capacity).
+
+## Capacity
+
+Measured 2026-07-11, after the first automatic vzdump run and two restic snapshots per repo.
+**Steady-state usage is ~150 GB of the 1 TB box (~15%).**
+
+| Consumer          | Per unit                                     | Retention    | Steady state |
+| ----------------- | -------------------------------------------- | ------------ | ------------ |
+| vzdump (`<sub3>`) | 34 GB / run (gitlab1 27.05 + container1 7.0) | keep-last 4  | **~140 GiB** |
+| restic gitlab     | repo 634 MB @ 2 snapshots                    | 7d / 4w / 3m | ~5 GB        |
+| restic paperless  | repo 96 MB @ 2 snapshots                     | 7d / 4w / 3m | < 1 GB       |
+
+The VM images are the entire budget; the restic repos are rounding errors, because restic
+dedupes and each daily snapshot only adds the day's churn (the gitlab repo holds a ~975 MiB
+first snapshot in 634 MB compressed).
+
+**The number that moves is the vzdump size, and it tracks real disk usage inside the VMs,
+not their provisioned size.** gitlab1 is allocated 150 GB but only ~40 GB is non-zero
+(the last run reported 73% zero data; container1, 76%), and zstd compresses the remainder
+~1.5:1. If GitLab ever fills its 100 GB data disk, its archive grows to roughly 50–60 GB
+and the four retained copies to ~250 GB — still fine, but headroom is a function of GitLab's
+growth rather than a fixed margin. Re-check this table if `du -sh` on `<sub3>` passes ~300 GB.
 
 ## Layer 1: restic (Ansible role `restic_backup`)
 
@@ -83,7 +105,7 @@ and `playbooks/container.yml` under the `backup` tag. Per job it deploys: SSH ke
 ### Paperless job (rootless `paperless-ngx` user, user-scoped timer, 03:00)
 
 - `podman exec paperless-ngx-webserver document_exporter ../export --delete
-  --no-progress-bar` — exports documents, metadata and DB content in a database-agnostic,
+--no-progress-bar` — exports documents, metadata and DB content in a database-agnostic,
   version-tolerant format into the bind mount `/var/lib/paperless-ngx/data/export`.
 - Then `podman unshare chown -R root:root` on the export dir — see gotchas.
 - restic path: `/var/lib/paperless-ngx/data/export`. First snapshot: ~106 MiB.
@@ -101,10 +123,10 @@ SSH private keys, Storage Box hostname and sub-account usernames
 
 ## Layer 2: Proxmox vzdump
 
-Configured **directly on proxmox-01** (via `pvesm`/`pvesh`), *not* managed by any repo:
+Configured **directly on proxmox-01** (via `pvesm`/`pvesh`), _not_ managed by any repo:
 
 - Storage: `pvesm add cifs storagebox --server <main>.your-storagebox.de --share <sub3>
-  --username <sub3> --content backup --smbversion 3` (password in `/etc/pve/priv/`).
+--username <sub3> --content backup --smbversion 3` (password in `/etc/pve/priv/`).
 - Job: `sat 04:00`, VMIDs `330,360`, snapshot mode, zstd, `keep-last=4`, `repeat-missed=1`.
 - Snapshot mode = **crash-consistent**, not application-consistent — GitLab's Postgres may
   need recovery on boot from such an image. That's why restic is the primary layer; the
@@ -129,7 +151,7 @@ Configured **directly on proxmox-01** (via `pvesm`/`pvesh`), *not* managed by an
 
 1. Fresh Paperless via `playbooks/container.yml` (role `paperless_ngx`).
 2. `sudo -u paperless-ngx /var/lib/paperless-ngx/.local/bin/restic-paperless restore latest
-   --target /` → export lands back in `~/data/export`.
+--target /` → export lands back in `~/data/export`.
 3. `podman exec paperless-ngx-webserver document_importer ../export`.
 
 ### Full VM
@@ -173,8 +195,8 @@ journalctl -u restic-backup-gitlab.service     # (--user -u ... on container1)
 
 ## Not backed up (deliberately, for now)
 
-- **Vault (vault1)**: raft snapshots not yet automated; PKI is deprecated in favor of
-  certbot, but KV secrets (e.g. Paperless secret key) are live.
+- **Vault (vault1)**: raft snapshots not yet automated; config and secrets fully
+  reproducible from `terraform-talos-cluster`
 - GitLab runners, load balancers, media, packer: fully reproducible from
   `homelab-ansible`/`homelab-terraform`.
 - Kubernetes clusters: GitOps-managed (ArgoCD); persistent volumes are out of scope here.

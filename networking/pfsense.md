@@ -77,18 +77,18 @@ Every internal segment follows the same rule pattern, in order:
 
 Segment-specific rules worth knowing:
 
-| Interface       | Notable rules                                                                                                                                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WAN             | Pass UDP → wan:51820 (WireGuard, deprecated); pass **192.168.0.0/24 → any** ("Allow all connections from WingoBox Subnet" — this is what makes the Wingo static routes work, and it is deliberately broad) |
-| LAN             | Standard pattern                                                                                                                                                                                           |
-| opt1 (LG TV)    | → `wingo_router`; block private / pass any                                                                                                                                                                 |
-| opt2 (Wingo TV) | → `wingo_router`; block private / pass any                                                                                                                                                                 |
-| MGT             | Standard pattern                                                                                                                                                                                           |
-| VM (opt4)       | ICMP + DNS to gateway; **TCP → opt4:ip:179 (BGP)**; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` + `:22`; block private / pass any                  |
-| IOT_T           | Standard pattern                                                                                                                                                                                           |
-| IOT_UT          | → `wingo_router`; block private / pass any — **no** DNS/ICMP allows; most restricted segment                                                                                                               |
-| ADM_VPN (opt7)  | deprecated — → LAN; → MGT gateway; → VM gateway ([vpn.md](vpn.md))                                                                                                                                         |
-| Tailscale group | Pass TCP 100.64.0.0/10 → self (WebGUI access)                                                                                                                                                              |
+| Interface       | Notable rules                                                                                                                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| WAN             | Pass UDP → wan:51820 (WireGuard, deprecated); pass **192.168.0.0/24 → any** ("Allow all connections from WingoBox Subnet" — this is what makes the Wingo static routes work, and it is deliberately broad)       |
+| LAN             | Standard pattern                                                                                                                                                                                                 |
+| opt1 (LG TV)    | → `wingo_router`; block private / pass any                                                                                                                                                                       |
+| opt2 (Wingo TV) | → `wingo_router`; block private / pass any                                                                                                                                                                       |
+| MGT             | Standard pattern                                                                                                                                                                                                 |
+| VM (opt4)       | ICMP + DNS to gateway; **TCP → opt4:ip:179 (BGP)**; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` (API-only, CI template builds); block private / pass any |
+| IOT_T           | Standard pattern                                                                                                                                                                                                 |
+| IOT_UT          | → `wingo_router`; block private / pass any — **no** DNS/ICMP allows; most restricted segment                                                                                                                     |
+| ADM_VPN (opt7)  | deprecated — → LAN; → MGT gateway; → VM gateway ([vpn.md](vpn.md))                                                                                                                                               |
+| Tailscale group | Pass TCP 100.64.0.0/10 → self (WebGUI access)                                                                                                                                                                    |
 
 The specific allow rules correctly precede the private-subnets block on every interface —
 no shadowed rules as of this snapshot (the previously shadowed VM-tab CI rules were

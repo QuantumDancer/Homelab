@@ -14,7 +14,7 @@ Due to different technology stacks, the configuration is split into multiple git
 
 - [homelab-terraform](https://github.com/QuantumDancer/homelab-terraform): Terraform configuration to create new VMs on my Proxmox instance (and for an AWS KMS key to auto-unseal my HashiCorp Vault instance)
 - [homelab-ansible](https://github.com/QuantumDancer/homelab-ansible): Ansible configuration for VMs running on Proxmox.
-- [packer-vm-template](https://github.com/QuantumDancer/packer-vm-template): RHEL 9 template for Proxmox built by HashiCorp Packer. Does not yet fully work (cloud-init does not pick up networking configuration).
+- [packer-vm-template](https://github.com/QuantumDancer/packer-vm-template): RHEL 9 UEFI template for Proxmox built by HashiCorp Packer. Pushes to `main` build the template automatically via GitLab CI on the packer VM (shell-executor runner) and promote it to VM ID 9001 on success.
 - [homelab-terraform-talos-cluster](https://github.com/QuantumDancer/homelab-terraform-talos-cluster): Terraform configuration for my 3-node Talos Linux Kubernetes Cluster.
   This also contains initial cluster configuration (Cilium for networking, ArgoCD).
   I'm using the ArgoCD [app-of-apps pattern](https://argo-cd.readthedocs.io/en/latest/operator-manual/cluster-bootstrapping/#app-of-apps-pattern-alternative) to pull in the rest of the cluster configuration from [idp-argocd-platform-apps](https://github.com/QuantumDancer/idp-argocd-platform-apps).

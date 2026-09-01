@@ -83,26 +83,27 @@ VM state as of 2026-07-03 from live Proxmox. Gateway for all VMs is `192.168.30.
 IPs are static via Proxmox cloud-init (`terraform-infra/modules/proxmox-vm`), and for
 Talos additionally pinned in the machine config.
 
-| IP        | Host                | VMID | State         | Role                                                                                                                  |
-| --------- | ------------------- | ---- | ------------- | --------------------------------------------------------------------------------------------------------------------- |
-| .1        | pfSense (opt4 "VM") | —    | —             | Gateway, BGP peer, DNS                                                                                                |
-| .2        | packer              | 302  | stopped       | Packer builder (work paused, not abandoned)                                                                           |
+| IP        | Host                | VMID | State         | Role                                                                                                                                                                           |
+| --------- | ------------------- | ---- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| .1        | pfSense (opt4 "VM") | —    | —             | Gateway, BGP peer, DNS                                                                                                                                                         |
+| .2        | packer              | 302  | running       | Packer builder; shell-executor GitLab runner building the RHEL 9 template (`packer-vm-template` CI, main-only)                                                                 |
 | .10       | keepalived VIP      | —    | on-demand     | **Reserved** — HAProxy VIP for paperless-ngx (`paperless.home.rottlr.de`), held by lb1; :6443 K8s API passthrough flagged for removal ([load-balancers.md](load-balancers.md)) |
-| .11       | lb1                 | 311  | **stopped**   | HAProxy MASTER                                                                                                        |
-| .12       | lb2                 | 312  | **stopped**   | HAProxy BACKUP                                                                                                        |
-| .21       | vault1              | 321  | running       | HashiCorp Vault (:8200)                                                                                               |
-| .30       | gitlab1             | 330  | running       | GitLab CE + registry (:5050), SSH :2222                                                                               |
-| .31       | gitlab-runner1      | 331  | running       | CI runner (rootful Podman)                                                                                            |
-| .32       | gitlab-runner2      | 332  | running       | CI runner (rootful Podman)                                                                                            |
-| .40       | mgmt K8s API VIP    | —    | virtual       | Talos VIP, `talos-mgt.home.rottlr.de:6443`                                                                            |
-| .41       | mgt1                | 341  | running       | Management Talos cluster (single control plane, BGP ASN 64514)                                                        |
-| .50       | prod K8s API VIP    | —    | virtual       | Talos VIP, `talos-prod.home.rottlr.de:6443`                                                                           |
-| .51       | talos1              | 351  | running       | Prod Talos control plane (workloads schedulable)                                                                      |
-| .52       | talos2              | 352  | running       | Prod Talos control plane                                                                                              |
-| .53       | talos3              | 353  | running       | Prod Talos control plane                                                                                              |
-| .60       | container1          | 360  | stopped       | Podman host (paperless-ngx)                                                                                           |
-| .240–.254 | DHCP pool           | —    | —             | Kea; static mappings exist for talos1–3 (belt-and-braces, they use static IPs anyway)                                 |
-| 1351–1353 | talos\*-data VMs    |      | never started | Disk-holder VMs (`vm_id + 1000` convention)                                                                           |
+| .11       | lb1                 | 311  | **stopped**   | HAProxy MASTER                                                                                                                                                                 |
+| .12       | lb2                 | 312  | **stopped**   | HAProxy BACKUP                                                                                                                                                                 |
+| .21       | vault1              | 321  | running       | HashiCorp Vault (:8200)                                                                                                                                                        |
+| .30       | gitlab1             | 330  | running       | GitLab CE + registry (:5050), SSH :2222                                                                                                                                        |
+| .31       | gitlab-runner1      | 331  | running       | CI runner (rootful Podman)                                                                                                                                                     |
+| .32       | gitlab-runner2      | 332  | running       | CI runner (rootful Podman)                                                                                                                                                     |
+| .40       | mgmt K8s API VIP    | —    | virtual       | Talos VIP, `talos-mgt.home.rottlr.de:6443`                                                                                                                                     |
+| .41       | mgt1                | 341  | running       | Management Talos cluster (single control plane, BGP ASN 64514)                                                                                                                 |
+| .50       | prod K8s API VIP    | —    | virtual       | Talos VIP, `talos-prod.home.rottlr.de:6443`                                                                                                                                    |
+| .51       | talos1              | 351  | running       | Prod Talos control plane (workloads schedulable)                                                                                                                               |
+| .52       | talos2              | 352  | running       | Prod Talos control plane                                                                                                                                                       |
+| .53       | talos3              | 353  | running       | Prod Talos control plane                                                                                                                                                       |
+| .60       | container1          | 360  | stopped       | Podman host (paperless-ngx)                                                                                                                                                    |
+| .70       | dev1                | 370  | running       | Dev VM (AI agents in tmux; non-sudo `dev` user, PortableDevSetup bootstrap)                                                                                                    |
+| .240–.254 | DHCP pool           | —    | —             | Kea; static mappings exist for talos1–3 (belt-and-braces, they use static IPs anyway)                                                                                          |
+| 1351–1353 | talos\*-data VMs    |      | never started | Disk-holder VMs (`vm_id + 1000` convention)                                                                                                                                    |
 
 > **`192.168.30.10` is a reserved VIP — do not assign it to any host or switch management
 > interface.** It is the keepalived/HAProxy virtual IP fronting `paperless.home.rottlr.de`,
