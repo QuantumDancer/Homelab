@@ -67,7 +67,7 @@ The ArgoCD apps run with `prune: true` + `selfHeal: true`. A `kubectl apply`'d S
 (or any resource) that isn't in git gets removed on the next sync — this killed the first
 `garage-s3-lb` mid-testing and produced very confusing "worked, then stopped" symptoms.
 Network changes to the prod cluster go through `argocd-platform-apps` (branch
-`development`), management cluster through `flux-cluster-config`.
+`development`).
 
 Related: `networkingConfig.enabled` / `gatewayApiCrds.enabled` / `longhorn.enabled` look
 **false** in `argocd-platform-apps/apps/environments/homelab.yaml` but are forced to

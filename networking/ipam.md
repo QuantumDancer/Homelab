@@ -1,13 +1,13 @@
 # IPAM — Address Plan
 
-Snapshot 2026-07-03. Sources: live pfSense config, `terraform-infra/environments/homelab/locals.tf`,
+Snapshot 2026-07-03, updated 2026-10-31 (management cluster torn down). Sources: live pfSense config, `terraform-infra/environments/homelab/locals.tf`,
 `terraform-talos-cluster/main.tf`, `homelab-ansible/inventories/`, live Proxmox/Kubernetes state.
 
 ## Subnets and VLANs
 
 All VLANs are trunked on pfSense port `igc2` (chassis label PORT2) towards the MikroTik
-switch. The `192.168.31.0/24` and `192.168.32.0/24` "subnets" are **not** L2 segments —
-they exist only as BGP-advertised /32 host routes from the Kubernetes nodes.
+switch. The `192.168.31.0/24` "subnet" is **not** an L2 segment — it exists only as
+BGP-advertised /32 host routes from the Kubernetes nodes.
 
 | Subnet          | VLAN         | pfSense interface | Name          | Purpose                                                           |
 | --------------- | ------------ | ----------------- | ------------- | ----------------------------------------------------------------- |
@@ -17,7 +17,6 @@ they exist only as BGP-advertised /32 host routes from the Kubernetes nodes.
 | 192.168.20.0/24 | 20           | `opt3` = igc2.20  | MGT           | Out-of-band management                                            |
 | 192.168.30.0/24 | 30           | `opt4` = igc2.30  | VM            | Proxmox VMs, Kubernetes nodes, CI                                 |
 | 192.168.31.0/24 | — (BGP /32s) | —                 | K8s LB (prod) | Cilium LB-IPAM pool `192.168.31.10–.250`, ASN 64513               |
-| 192.168.32.0/24 | — (BGP /32s) | —                 | K8s LB (mgmt) | Cilium LB-IPAM pool `192.168.32.10–.250`, ASN 64514               |
 | 192.168.40.0/24 | 40           | `opt5` = igc2.40  | IOT_T         | IoT trusted                                                       |
 | 192.168.41.0/24 | 41           | `opt6` = igc2.41  | IOT_UT        | IoT untrusted (most restricted: no DNS/ICMP allows)               |
 | 192.168.42.0/24 | — (physical) | `opt2` = igc0     | PORT4         | Temp: Wingo TV — TODO move to switch + VLAN                       |
@@ -43,7 +42,7 @@ PORT3=`igc1`, PORT4=`igc0`.
 | ------ | --------------------- | ------------------------------------------------------------------------------------------ |
 | .2, .3 | Admin laptops         | pfSense alias `Admin`; `.2` also whitelisted for GitLab monitoring                         |
 | .33    | pfSense WAN           | DHCP-assigned but stable; Cloudflare records `pfsense`/`adm-vpn.home.rottlr.de` point here |
-| .254   | Wingo/Swisscom router | pfSense alias `wingo_router`; has static routes for the 10/20/30 nets via pfSense          |
+| .254   | Wingo/Swisscom router | pfSense alias `wingo_router`; has static routes for the 10/20/30/31 nets via pfSense (the `.32` route was removed with the management cluster)          |
 
 ### 192.168.10.0/24 — LAN (VLAN 10)
 
@@ -94,14 +93,15 @@ Talos additionally pinned in the machine config.
 | .30       | gitlab1             | 330  | running       | GitLab CE + registry (:5050), SSH :2222                                                                                                                                        |
 | .31       | gitlab-runner1      | 331  | running       | CI runner (rootful Podman)                                                                                                                                                     |
 | .32       | gitlab-runner2      | 332  | running       | CI runner (rootful Podman)                                                                                                                                                     |
-| .40       | mgmt K8s API VIP    | —    | virtual       | Talos VIP, `talos-mgt.home.rottlr.de:6443`                                                                                                                                     |
-| .41       | mgt1                | 341  | running       | Management Talos cluster (single control plane, BGP ASN 64514)                                                                                                                 |
 | .50       | prod K8s API VIP    | —    | virtual       | Talos VIP, `talos-prod.home.rottlr.de:6443`                                                                                                                                    |
 | .51       | talos1              | 351  | running       | Prod Talos control plane (workloads schedulable)                                                                                                                               |
 | .52       | talos2              | 352  | running       | Prod Talos control plane                                                                                                                                                       |
 | .53       | talos3              | 353  | running       | Prod Talos control plane                                                                                                                                                       |
 | .60       | container1          | 360  | stopped       | Podman host (paperless-ngx)                                                                                                                                                    |
 | .70       | dev1                | 370  | running       | Dev VM (AI agents in tmux; non-sudo `dev` user, PortableDevSetup bootstrap)                                                                                                    |
+| .80       | hermes              | 380  | stopped       | Hermes Agent VM (pfSense alias `hermes_agent`)                                                                                                                                 |
+| .100      | media               | 2000 | stopped       | Media Server (:8096; pfSense opt1 rule LG TV → `.100:8096`) — `homelab-ansible` inventory `[media]`                                                       |
+| .110–.119 | Cilium LB pool      | —    | reserved      | **Reserved** for the planned Omni-era Cilium LB-IPAM pool (L2 announcements, map #3 / #25): Gateway `.110`, Garage `.111`. Nothing answers ARP while the cluster is off — do not assign|
 | .240–.254 | DHCP pool           | —    | —             | Kea; static mappings exist for talos1–3 (belt-and-braces, they use static IPs anyway)                                                                                          |
 | 1351–1353 | talos\*-data VMs    |      | never started | Disk-holder VMs (`vm_id + 1000` convention)                                                                                                                                    |
 
@@ -122,14 +122,6 @@ LB-IPAM pool: `192.168.31.10 – 192.168.31.250`.
 | --- | ---------------------------------------------------------------------- | ---------------- |
 | .10 | Cilium Gateway `external` (`*.k8s.home.rottlr.de`)                     | 80, 443          |
 | .11 | `garage-s3-lb` — direct S3 path, `s3-direct.garage.k8s.home.rottlr.de` | 3900 (plaintext) |
-
-### 192.168.32.0/24 — K8s LoadBalancer VIPs (management)
-
-BGP-advertised /32s from mgt1. LB-IPAM pool: `192.168.32.10 – 192.168.32.250`.
-
-| IP  | Service                                                                         |
-| --- | ------------------------------------------------------------------------------- |
-| .10 | Cilium Gateway (`*.k8s-mgt.home.rottlr.de`, e.g. `flux.k8s-mgt.home.rottlr.de`) |
 
 ### 192.168.42.0/24 / 192.168.43.0/24 — temp TV segments
 

@@ -22,7 +22,7 @@ Kubernetes/Proxmox state, and the git repos (`terraform-infra`, `terraform-talos
 
 ```mermaid
 graph TB
-    Internet((Internet)) --- Wingo["Wingo/Swisscom router — 192.168.0.254<br/>192.168.0.0/24 (client WiFi)<br/>static routes for 10/20/30 nets → pfSense"]
+    Internet((Internet)) --- Wingo["Wingo/Swisscom router — 192.168.0.254<br/>192.168.0.0/24 (client WiFi)<br/>static routes for 10/20/30/31 nets → pfSense"]
 
     Wingo ---|"WAN: PORT1WAN = igc3, DHCP (192.168.0.33)<br/>⚠ double NAT"| pfSense["pfSense (Netgate SG-4200 Max)<br/>pfSense Plus 26.03.1<br/>FRR BGP ASN 64512<br/>Tailscale (WireGuard deprecated)"]
 
@@ -31,9 +31,9 @@ graph TB
 
     Switch --- Proxmox["proxmox-01 (Minis Forum MS-01) — 192.168.10.21 (LAN)<br/>mgmt 192.168.20.21 · JetKVM 192.168.20.22<br/>bridge vmbr1 → VLAN 30"]
 
-    Proxmox --- VMs["VM subnet 192.168.30.0/24 (VLAN 30)<br/>gitlab1 .30 · runners .31/.32 · vault1 .21<br/>talos1–3 .51–.53 · mgt1 .41<br/>(lb1/lb2 .11/.12 + others stopped)"]
+    Proxmox --- VMs["VM subnet 192.168.30.0/24 (VLAN 30)<br/>gitlab1 .30 · runners .31/.32 · vault1 .21<br/>talos1–3 .51–.53<br/>(lb1/lb2 .11/.12 + others stopped)"]
 
-    VMs ---|"BGP: /32 VIP routes<br/>ASN 64513 (prod) · 64514 (mgmt)<br/>→ pfSense ASN 64512"| VIPs["LoadBalancer VIP ranges (no L2 segment,<br/>BGP-advertised /32s)<br/>192.168.31.0/24 prod · 192.168.32.0/24 mgmt<br/>.31.10 Cilium Gateway · .31.11 garage-s3-lb · .32.10 mgmt Gateway"]
+    VMs ---|"BGP: /32 VIP routes<br/>ASN 64513 (prod)<br/>→ pfSense ASN 64512"| VIPs["LoadBalancer VIP ranges (no L2 segment,<br/>BGP-advertised /32s)<br/>192.168.31.0/24 prod<br/>.31.10 Cilium Gateway · .31.11 garage-s3-lb"]
 ```
 
 Key facts in one paragraph: a Wingo (Swisscom) router owns the internet uplink and the
@@ -41,9 +41,9 @@ Key facts in one paragraph: a Wingo (Swisscom) router owns the internet uplink a
 (double NAT) and owns all homelab segments as VLANs 10/20/30/40/41 trunked over one
 physical port (`igc2`) to a MikroTik switch. All VMs run on a single Proxmox host
 (`proxmox-01`) on bridge `vmbr1` in VLAN 30 (`192.168.30.0/24`) with static IPs via
-cloud-init. Two Talos Kubernetes clusters (prod: talos1–3, mgmt: mgt1) run Cilium with BGP
-to pfSense/FRR and announce LoadBalancer VIPs from `192.168.31.0/24` (prod) and
-`192.168.32.0/24` (mgmt) as /32 routes — these VIP subnets exist **only** as BGP routes,
+cloud-init. One Talos Kubernetes cluster (prod: talos1–3) runs Cilium with BGP
+to pfSense/FRR and announces LoadBalancer VIPs from `192.168.31.0/24` as /32 routes —
+this VIP subnet exists **only** as BGP routes,
 there is no interface or VLAN for them. Remote access is via Tailscale (which also
 connects the AWS IDP development environment to GitLab); the WireGuard `ADM_VPN`
 (`192.168.11.0/24`) is deprecated.

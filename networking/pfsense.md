@@ -156,8 +156,8 @@ inspected via the WebGUI (Services → FRR) or `vtysh`. Documented state (from t
 2026-07-03):
 
 - Local ASN **64512**, router-id `192.168.30.1`, on the VM interface.
-- Peers: talos1–3 (`192.168.30.51–.53`, ASN **64513**) and mgt1 (`192.168.30.41`,
-  ASN **64514**). Sessions are MD5-authenticated (secret in Vault
+- Peers: talos1–3 (`192.168.30.51–.53`, ASN **64513**); the mgt1 peer (`.41`, ASN 64514)
+  was removed with the management cluster on 2026-10-31. Sessions are MD5-authenticated (secret in Vault
   `idp/platform/networking/bgp-auth-secret`, synced into the cluster by ESO).
 - Firewall rule "pass TCP opt4 net → opt4:ip:179" admits the sessions.
 
@@ -168,7 +168,6 @@ Network           Next Hop                       Path
 192.168.30.0/24   0.0.0.0 (local)
 192.168.31.10/32  192.168.30.51/.52/.53 (ECMP)   64513 i   # Cilium Gateway (prod)
 192.168.31.11/32  192.168.30.51/.52/.53 (ECMP)   64513 i   # garage-s3-lb
-192.168.32.10/32  192.168.30.41                  64514 i   # Cilium Gateway (mgmt)
 ```
 
 All three prod nodes advertise every VIP (multipath), so VIP reachability survives any

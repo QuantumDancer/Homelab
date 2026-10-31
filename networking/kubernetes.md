@@ -1,22 +1,23 @@
 # Kubernetes Networking
 
-Two Talos Linux clusters on `proxmox-01`, both on the VM subnet (VLAN 30) with Cilium as
+One Talos Linux cluster on `proxmox-01`, on the VM subnet (VLAN 30) with Cilium as
 CNI and BGP peering to pfSense/FRR. Snapshot 2026-07-03 (live cluster +
-`terraform-talos-cluster`, `argocd-platform-apps`, `flux-cluster-config`).
+`terraform-talos-cluster`, `argocd-platform-apps`); the former management cluster
+(`mgt1`, Flux) was torn down on 2026-10-31.
 
-## The two clusters
+## The cluster
 
-|                                                      | Prod (`talos`)                                                                     | Management (`mgt`)                                           |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| Nodes                                                | talos1–3 = 192.168.30.51–.53 (3× control plane, workloads schedulable, no workers) | mgt1 = 192.168.30.41 (single node)                           |
-| K8s API VIP (Talos `machine.network.interfaces.vip`) | 192.168.30.50 → `talos-prod.home.rottlr.de:6443`                                   | 192.168.30.40 → `talos-mgt.home.rottlr.de:6443`              |
-| Versions                                             | Talos 1.13.2, K8s 1.35.2, Cilium 1.19.4                                            | same                                                         |
-| GitOps                                               | **ArgoCD** (app-of-apps from `idp-argocd-platform-apps`, branch `development`)     | **Flux** (`flux-cluster-config`, path `clusters/management`) |
-| BGP local ASN                                        | **64513**                                                                          | **64514**                                                    |
-| LB-IPAM pool                                         | 192.168.31.10–.250                                                                 | 192.168.32.10–.250                                           |
-| Gateway VIP / domain                                 | 192.168.31.10 / `*.k8s.home.rottlr.de`                                             | 192.168.32.10 / `*.k8s-mgt.home.rottlr.de`                   |
-| Node labels (used as BGP node selector)              | region `talos-prod`, zone `proxmox-01`                                             | region `management-prod`, zone `proxmox-01`                  |
-| Purpose                                              | Platform / IDP workloads                                                           | Cluster API management cluster (WIP)                         |
+|                                                      | Prod (`talos`)                                                                     |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Nodes                                                | talos1–3 = 192.168.30.51–.53 (3× control plane, workloads schedulable, no workers) |
+| K8s API VIP (Talos `machine.network.interfaces.vip`) | 192.168.30.50 → `talos-prod.home.rottlr.de:6443`                                   |
+| Versions                                             | Talos 1.13.2, K8s 1.35.2, Cilium 1.19.4                                            |
+| GitOps                                               | **ArgoCD** (app-of-apps from `idp-argocd-platform-apps`, branch `development`)     |
+| BGP local ASN                                        | **64513**                                                                          |
+| LB-IPAM pool                                         | 192.168.31.10–.250                                                                 |
+| Gateway VIP / domain                                 | 192.168.31.10 / `*.k8s.home.rottlr.de`                                             |
+| Node labels (used as BGP node selector)              | region `talos-prod`, zone `proxmox-01`                                             |
+| Purpose                                              | Platform / IDP workloads                                                           |
 
 Node IPs are static twice over: Proxmox cloud-init (`terraform-talos-cluster/modules/talos/vms.tf`)
 _and_ the Talos machine config (`deviceSelector.driver: virtio_net`, `dhcp: false`,
@@ -47,10 +48,9 @@ Key live config (`cilium-config` ConfigMap, prod):
 ## BGP
 
 Cilium BGP control plane CRDs (`cilium.io/v2alpha1`) are GitOps-managed:
-prod in `argocd-platform-apps/charts/networking-config/` (ArgoCD app `networking-config`),
-management in `flux-cluster-config/infrastructure/configs/{base,management}/`.
+in `argocd-platform-apps/charts/networking-config/` (ArgoCD app `networking-config`).
 
-- **CiliumBGPClusterConfig**: local ASN 64513 (prod) / 64514 (mgmt), peer
+- **CiliumBGPClusterConfig**: local ASN 64513, peer
   `192.168.30.1` ASN **64512** (pfSense FRR), instance selected by the
   region/zone node labels above.
 - **CiliumBGPPeerConfig `cilium-peer`**: MD5 auth via `authSecretRef: bgp-auth-secret`
@@ -60,7 +60,7 @@ management in `flux-cluster-config/infrastructure/configs/{base,management}/`.
   (match-all selector) as /32 routes.
 
 Resulting routes on pfSense: `192.168.31.10/32` and `.11/32` via all three prod nodes
-(ECMP), `192.168.32.10/32` via mgt1. If the BGP session drops, VIPs become unreachable —
+(ECMP). If the BGP session drops, VIPs become unreachable —
 there is no L2 fallback (and the old static route that pretended otherwise is disabled,
 see [pfsense.md](pfsense.md)).
 
