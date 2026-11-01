@@ -30,14 +30,15 @@ floating quick sloppy-state rules (aliases `k8s_vip_clients`, `ci_runners`) work
 it; they were removed with the cutover. If you ever route VIPs through pfSense again
 (BGP, a separate VIP subnet), this comes back.
 
-## 2. pfSense Unbound must not be a node's first resolver
+## 2. pfSense Unbound and private answers
 
 The nodes are DHCP clients on `opt4`, and Kea hands out `192.168.30.1` (Unbound) first.
-Unbound's DNS rebinding protection answers **empty NOERROR** for public names that resolve
-to private IPs, i.e. every `*.home.rottlr.de` record (`vault`, `gitlab`, ...). The cluster
-therefore carries a `ResolverConfig` patch (`resolver`: `1.1.1.1`, `1.0.0.1`) in
-`terraform-talos-cluster`. Lasting fix, not yet done: Unbound
-`private-domain: "home.rottlr.de"`, then drop the patch. See
+Unbound's DNS rebinding protection answers **empty NOERROR** for public names that
+resolve to private IPs unless their zone is a `private-domain`. Since 2026-11-01
+`private-domain: "home.rottlr.de"` is set, so `*.home.rottlr.de` (`vault`, `gitlab`,
+...) resolves through Unbound. Remove that option and every DHCP client loses internal
+names. The cluster still carries the `ResolverConfig` patch (`resolver`: `1.1.1.1`,
+`1.0.0.1`) in `terraform-talos-cluster` from before the fix; it can now be dropped. See
 [dns-and-certificates.md](dns-and-certificates.md).
 
 ## 3. GitOps prune will delete your manual fixes

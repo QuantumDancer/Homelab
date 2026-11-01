@@ -14,7 +14,6 @@ announcements); the former BGP-only VIP range `192.168.31.0/24` is no longer use
 | --------------- | ------------ | ----------------- | ------------- | ----------------------------------------------------------------- |
 | 192.168.0.0/24  | — (upstream) | `wan` = igc3      | PORT1WAN      | Wingo router network (client WiFi); pfSense is a DHCP client here |
 | 192.168.10.0/24 | 10           | `lan` = igc2.10   | LAN           | Physical infrastructure                                           |
-| 192.168.11.0/24 | — (tunnel)   | `opt7` = tun_wg0  | ADM_VPN       | WireGuard admin VPN (**deprecated**)                              |
 | 192.168.20.0/24 | 20           | `opt3` = igc2.20  | MGT           | Out-of-band management                                            |
 | 192.168.30.0/24 | 30           | `opt4` = igc2.30  | VM            | Proxmox VMs, Kubernetes nodes, CI                                 |
 | 192.168.40.0/24 | 40           | `opt5` = igc2.40  | IOT_T         | IoT trusted                                                       |
@@ -41,8 +40,8 @@ PORT3=`igc1`, PORT4=`igc0`.
 | IP     | Host                  | Notes                                                                                      |
 | ------ | --------------------- | ------------------------------------------------------------------------------------------ |
 | .2, .3 | Admin laptops         | pfSense alias `Admin`; `.2` also whitelisted for GitLab monitoring                         |
-| .33    | pfSense WAN           | DHCP-assigned but stable; Cloudflare records `pfsense`/`adm-vpn.home.rottlr.de` point here |
-| .254   | Wingo/Swisscom router | pfSense alias `wingo_router`; has static routes for the 10/20/30/31 nets via pfSense (the `.32` route was removed with the management cluster; the `.31` route is obsolete since the 2026-11-01 cutover)          |
+| .33    | pfSense WAN           | DHCP-assigned but stable; Cloudflare record `pfsense.home.rottlr.de` points here (`adm-vpn` too, a leftover of the removed WireGuard VPN: TODO delete in `terraform-infra/environments/homelab/locals.tf`) |
+| .254   | Wingo/Swisscom router | pfSense alias `wingo_router`; has static routes for the 10/20/30/40 nets via pfSense (the `.32` route was removed with the management cluster, the `.31` route with the 2026-11-01 cutover)          |
 
 ### 192.168.10.0/24 — LAN (VLAN 10)
 
@@ -50,14 +49,6 @@ PORT3=`igc1`, PORT4=`igc0`.
 | --- | ------------------------- |
 | .1  | pfSense                   |
 | .21 | proxmox-01 (web UI :8006) |
-
-### 192.168.11.0/24 — ADM_VPN (WireGuard, deprecated)
-
-| IP  | Host                                               |
-| --- | -------------------------------------------------- |
-| .1  | pfSense (tunnel address, also DNS for VPN clients) |
-| .2  | Framework laptop                                   |
-| .3  | Google Pixel 7 Pro                                 |
 
 ### 192.168.20.0/24 — MGT (VLAN 20)
 

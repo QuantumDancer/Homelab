@@ -9,7 +9,7 @@ internal authoritative DNS (a former bind9 has been retired).
 
 | Zone                     | Authority           | Written by                                                                                                                                                                 | Contents                                                                                                                                                   |
 | ------------------------ | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `home.rottlr.de`         | Cloudflare (public) | Terraform: `terraform-infra/modules/dns-records` (all VMs + static entries from `locals.tf`), `terraform-talos-cluster/dns.tf` (the K8s API VIP only) | `gitlab`, `vault`, `proxmox-01`, `pfsense`, `adm-vpn`, `talos-prod`, `lb*`, `paperless`, … all A records, `proxied=false` |
+| `home.rottlr.de`         | Cloudflare (public) | Terraform: `terraform-infra/modules/dns-records` (all VMs + static entries from `locals.tf`), `terraform-talos-cluster/dns.tf` (the K8s API VIP only) | `gitlab`, `vault`, `proxmox-01`, `pfsense`, `talos-prod`, `lb*`, `paperless`, … all A records, `proxied=false` |
 | `k8s.home.rottlr.de`     | Cloudflare (public) | **external-dns** (prod cluster) from Gateway HTTPRoutes + the `garage-s3-lb` Service                                                                                       | `argocd`, `grafana`, `backstage`, `hubble`, `s3.garage`, `*.s3.garage`, `s3-direct.garage`, …                                                              |
 
 ## Resolution paths per client type
@@ -19,9 +19,8 @@ internal authoritative DNS (a former bind9 has been retired).
 | VMs (cloud-init / Ansible-managed)  | 1.1.1.1, 1.0.0.1 directly                        | `terraform-infra` cloud-init DNS + `homelab-ansible/roles/common/tasks/dns.yml`; homelab names resolve through **public** Cloudflare |
 | Talos nodes                         | 1.1.1.1, 1.0.0.1 (`ResolverConfig` patch `resolver`) | overrides the DHCP-provided `192.168.30.1`, which would answer empty for private names (below)                                  |
 | Pods (prod cluster)                 | CoreDNS → node `resolv.conf`                     | stock Corefile, no homelab-specific forward zones                                                                                    |
-| DHCP clients on MGT/VM segments     | 192.168.30.1 (pfSense Unbound) + 1.1.1.1/1.0.0.1 | Unbound forwards, but its rebinding protection strips private answers: **empty NOERROR** for `vault`/`gitlab`/`talos-prod`; works only via the 1.1.1.1 fallback |
+| DHCP clients on MGT/VM segments     | 192.168.30.1 (pfSense Unbound) + 1.1.1.1/1.0.0.1 | Unbound forwards; `private-domain: "home.rottlr.de"` lets the private answers through |
 | DHCP clients on TV segments (42/43) | 192.168.0.254 (Wingo router)                     | inconsistent with the rest                                                                                                           |
-| WireGuard clients (deprecated)      | 192.168.11.1 (pfSense Unbound)                   | same: no private `home.rottlr.de` answers                                                                                           |
 
 ## Consequences and gotchas
 
@@ -29,11 +28,10 @@ internal authoritative DNS (a former bind9 has been retired).
   DNS. Deliberate trade-off for simplicity; be aware of the information disclosure.
 - **Internet outage = name outage**: with no internal authoritative resolver in the path,
   losing WAN also loses resolution of `*.home.rottlr.de` (services keep working by IP).
-- **pfSense answers nothing locally**, and worse, it hides private answers: Unbound has
-  zero host/domain overrides, does not register DHCP leases (`regdhcpstatic=false`), and
-  its DNS rebinding protection turns every Cloudflare answer with a 192.168.x address into
-  an empty NOERROR. Clients that ask `192.168.30.1` first cannot resolve internal names.
-  Fix (open): Unbound `private-domain: "home.rottlr.de"`.
+- **pfSense answers nothing locally**: Unbound has zero host/domain overrides and does
+  not register DHCP leases (`regdhcpstatic=false`); it only forwards. Until 2026-11-01
+  its DNS rebinding protection also turned every Cloudflare answer with a 192.168.x
+  address into an empty NOERROR; `private-domain: "home.rottlr.de"` fixed that.
 - **bind9 is retired**: it no longer exists. `homelab-ansible/roles/dns` (TSIG dynamic
   updates, master zone) is a leftover of it and can be removed.
 

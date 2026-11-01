@@ -15,7 +15,7 @@ Kubernetes/Proxmox state, and the git repos (`terraform-infra`, `terraform-talos
 | [pfsense.md](pfsense.md)                           | pfSense: interfaces, firewall rules, NAT, DHCP, DNS resolver, certificates                                        |
 | [kubernetes.md](kubernetes.md)                     | Talos cluster on Omni, Cilium (VXLAN, kube-proxy replacement), L2 announcements, LB-IPAM, Gateway API             |
 | [dns-and-certificates.md](dns-and-certificates.md) | DNS zones and resolution paths (Cloudflare, external-dns), TLS certificate issuance                               |
-| [vpn.md](vpn.md)                                   | Tailscale (active — AWS IDP ↔ GitLab) and the deprecated WireGuard ADM_VPN                                        |
+| [vpn.md](vpn.md)                                   | Tailscale: AWS IDP ↔ GitLab, remote access, pfSense as subnet router                                              |
 | [load-balancers.md](load-balancers.md)             | HAProxy + keepalived stack (currently dormant)                                                                    |
 | [gotchas.md](gotchas.md)                           | **Read this before touching anything** — L2 VIPs, DNS, GitOps footguns, the former hairpin, open questions        |
 
@@ -23,9 +23,9 @@ Kubernetes/Proxmox state, and the git repos (`terraform-infra`, `terraform-talos
 
 ```mermaid
 graph TB
-    Internet((Internet)) --- Wingo["Wingo/Swisscom router — 192.168.0.254<br/>192.168.0.0/24 (client WiFi)<br/>static routes for 10/20/30 nets → pfSense"]
+    Internet((Internet)) --- Wingo["Wingo/Swisscom router — 192.168.0.254<br/>192.168.0.0/24 (client WiFi)<br/>static routes for 10/20/30/40 nets → pfSense"]
 
-    Wingo ---|"WAN: PORT1WAN = igc3, DHCP (192.168.0.33)<br/>⚠ double NAT"| pfSense["pfSense (Netgate SG-4200 Max)<br/>pfSense Plus 26.03.1<br/>Tailscale (WireGuard deprecated)"]
+    Wingo ---|"WAN: PORT1WAN = igc3, DHCP (192.168.0.33)<br/>⚠ double NAT"| pfSense["pfSense (Netgate SG-4200 Max)<br/>pfSense Plus 26.07<br/>Tailscale"]
 
     pfSense ---|"PORT2 = igc2<br/>VLAN trunk 10/20/30/40/41"| Switch["sw-01-mt (MikroTik CRS310-8G+2S+IN)<br/>192.168.10.10"]
     pfSense ---|"PORT3 = igc1 (192.168.43.1/24, LG TV)<br/>PORT4 = igc0 (192.168.42.1/24, Wingo TV)"| TVs["Temp TV segments<br/>(to be moved to switch + VLAN)"]
@@ -48,8 +48,7 @@ VMs created by the Omni Proxmox infra provider on `container1`) runs Cilium and 
 ARP for its LoadBalancer VIPs (`192.168.30.110–.119`) directly in VLAN 30 via L2
 announcements. The VIPs are ordinary addresses on the VM segment: no BGP, no extra
 subnet. Remote access is via Tailscale (which also
-connects the AWS IDP development environment to GitLab); the WireGuard `ADM_VPN`
-(`192.168.11.0/24`) is deprecated.
+connects the AWS IDP development environment to GitLab).
 
 ## The one gotcha you must know
 

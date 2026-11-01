@@ -1,11 +1,11 @@
 # pfSense
 
-Netgate SG-4200 Max, pfSense Plus **26.03.1-RELEASE**, hostname `pfsense.home.rottlr.de`.
+Netgate SG-4200 Max, pfSense Plus **26.07-RELEASE**, hostname `pfsense.home.rottlr.de`.
 Snapshot 2026-07-03 via the read-only REST API v2 (pfSense MCP), updated 2026-11-01 for
-the Omni cutover (BGP, hairpin rules and Talos DHCP mappings removed). pfSense config is **not**
+the Omni cutover (BGP/FRR, hairpin rules, Talos DHCP mappings and WireGuard removed). pfSense config is **not**
 in git — this document is the reference.
 
-Installed packages: `WireGuard`, `Tailscale`, `acme`, `ipsec-profile-wizard`
+Installed packages: `Tailscale`, `acme`, `ipsec-profile-wizard`
 (unused), `aws-wizard`, Netgate firmware/Nexus. **No HAProxy on pfSense** (HAProxy lives on
 the lb VMs, see [load-balancers.md](load-balancers.md)). DHCP backend is **Kea** (not ISC).
 
@@ -30,10 +30,8 @@ Physical NICs `igc0–igc3`; chassis labels are partially inverted vs NIC names:
 | opt6       | IOT_UT   | igc2.41       | 192.168.41.1/24     | —           | IoT untrusted                       |
 | opt1       | PORT3    | igc1          | 192.168.43.1/24     | —           | Temp LG Smart TV                    |
 | opt2       | PORT4    | igc0          | 192.168.42.1/24     | —           | Temp Wingo TV                       |
-| opt7       | ADM_VPN  | tun_wg0       | 192.168.11.1/24     | —           | WireGuard tunnel (deprecated)       |
 
-No bridges. Two auto-created empty interface groups (`WireGuard`, `Tailscale` — "DO NOT
-EDIT"). WAN has `blockbogons=true` but `blockpriv=false` (required: the upstream is itself
+No bridges. One auto-created empty interface group (`Tailscale`, "DO NOT EDIT"). WAN has `blockbogons=true` but `blockpriv=false` (required: the upstream is itself
 RFC1918). Only LAN has IPv6 (`track6` from WAN); everything else is IPv4-only.
 
 ## Gateways and static routes
@@ -72,7 +70,7 @@ Segment-specific rules worth knowing:
 
 | Interface       | Notable rules                                                                                                                                                                                                    |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| WAN             | Pass UDP → wan:51820 (WireGuard, deprecated); pass **192.168.0.0/24 → any** ("Allow all connections from WingoBox Subnet" — this is what makes the Wingo static routes work, and it is deliberately broad)       |
+| WAN             | Pass **192.168.0.0/24 → any** ("Allow all connections from WingoBox Subnet" — this is what makes the Wingo static routes work, and it is deliberately broad)       |
 | LAN             | Standard pattern                                                                                                                                                                                                 |
 | opt1 (LG TV)    | → `wingo_router`; block private / pass any                                                                                                                                                                       |
 | opt2 (Wingo TV) | → `wingo_router`; block private / pass any                                                                                                                                                                       |
@@ -80,7 +78,6 @@ Segment-specific rules worth knowing:
 | VM (opt4)       | ICMP + DNS to gateway; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` (API-only, CI template builds); `container1` `.60` → proxmox `:8006` ("Omni infra provider (container1) -> Proxmox (HTTPS)"); block private / pass any |
 | IOT_T           | Standard pattern                                                                                                                                                                                                 |
 | IOT_UT          | → `wingo_router`; block private / pass any — **no** DNS/ICMP allows; most restricted segment                                                                                                                     |
-| ADM_VPN (opt7)  | deprecated — → LAN; → MGT gateway; → VM gateway ([vpn.md](vpn.md))                                                                                                                                               |
 | Tailscale group | Pass TCP 100.64.0.0/10 → self (WebGUI access)                                                                                                                                                                    |
 
 The specific allow rules correctly precede the private-subnets block on every interface —
@@ -96,7 +93,7 @@ deleted 2026-07-03).
 
 ## DHCP (Kea)
 
-DHCP is enabled on only 4 interfaces. LAN, IOT_T, IOT_UT and ADM_VPN have **no DHCP** —
+DHCP is enabled on only 4 interfaces. LAN, IOT_T and IOT_UT have **no DHCP** —
 hosts there are static or must be configured manually.
 
 | IF           | Pool                | DNS handed out                 | NTP                          |
@@ -127,18 +124,16 @@ a `ResolverConfig` patch ([gotchas.md](gotchas.md)).
 - **Zero host overrides, zero domain overrides**, and DHCP-lease registration is off
   (`regdhcp`/`regdhcpstatic` both false). pfSense therefore does **not** answer for any
   `*.home.rottlr.de` name — internal name resolution rides on the public Cloudflare zone.
-- DNS rebinding protection is on and `home.rottlr.de` is not a `private-domain`, so
-  forwarded answers with private IPs are stripped: clients asking Unbound get an **empty
-  NOERROR** for `vault`, `gitlab`, `talos-prod`, ... Fix (open): `private-domain:
-  "home.rottlr.de"` in the custom options.
-  See [dns-and-certificates.md](dns-and-certificates.md).
+- DNS rebinding protection is on, with `private-domain: "home.rottlr.de"` in the custom
+  options (since 2026-11-01), so forwarded answers with private IPs for that zone pass:
+  clients asking Unbound get `vault`, `gitlab`, `talos-prod`, ... as published on
+  Cloudflare. See [dns-and-certificates.md](dns-and-certificates.md).
 
 ## VPN
 
-Details in [vpn.md](vpn.md). Summary: Tailscale is the active stack (WebGUI reachable
-from 100.64.0.0/10; the tailnet is what lets the AWS IDP development environment reach
-GitLab). The WireGuard tunnel `tun_wg0` "ADM_VPN" (:51820, 192.168.11.1/24, MTU 1420,
-2 road-warrior peers) is **deprecated** — config still present, no longer used.
+Details in [vpn.md](vpn.md). Summary: Tailscale is the only stack (WebGUI reachable
+from 100.64.0.0/10; subnet router for `192.168.30.0/24`; the tailnet is what lets the
+AWS IDP development environment reach GitLab). WireGuard was uninstalled on 2026-11-01.
 No OpenVPN, no IPsec.
 
 ## Certificates
