@@ -1,10 +1,11 @@
 # pfSense
 
 Netgate SG-4200 Max, pfSense Plus **26.03.1-RELEASE**, hostname `pfsense.home.rottlr.de`.
-Snapshot 2026-07-03 via the read-only REST API v2 (pfSense MCP). pfSense config is **not**
+Snapshot 2026-07-03 via the read-only REST API v2 (pfSense MCP), updated 2026-11-01 for
+the Omni cutover (BGP, hairpin rules and Talos DHCP mappings removed). pfSense config is **not**
 in git — this document is the reference.
 
-Installed packages: `frr` (BGP), `WireGuard`, `Tailscale`, `acme`, `ipsec-profile-wizard`
+Installed packages: `WireGuard`, `Tailscale`, `acme`, `ipsec-profile-wizard`
 (unused), `aws-wizard`, Netgate firmware/Nexus. **No HAProxy on pfSense** (HAProxy lives on
 the lb VMs, see [load-balancers.md](load-balancers.md)). DHCP backend is **Kea** (not ISC).
 
@@ -24,7 +25,7 @@ Physical NICs `igc0–igc3`; chassis labels are partially inverted vs NIC names:
 | wan        | PORT1WAN | igc3          | DHCP (192.168.0.33) | dhcp6       | Upstream Wingo network (double NAT) |
 | lan        | LAN      | igc2.10       | 192.168.10.1/24     | track6(wan) | Physical infra                      |
 | opt3       | MGT      | igc2.20       | 192.168.20.1/24     | —           | Management                          |
-| opt4       | VM       | igc2.30       | 192.168.30.1/24     | —           | VMs / K8s / CI / BGP                |
+| opt4       | VM       | igc2.30       | 192.168.30.1/24     | —           | VMs / K8s / CI                      |
 | opt5       | IOT_T    | igc2.40       | 192.168.40.1/24     | —           | IoT trusted                         |
 | opt6       | IOT_UT   | igc2.41       | 192.168.41.1/24     | —           | IoT untrusted                       |
 | opt1       | PORT3    | igc1          | 192.168.43.1/24     | —           | Temp LG Smart TV                    |
@@ -39,9 +40,9 @@ RFC1918). Only LAN has IPv6 (`track6` from WAN); everything else is IPv4-only.
 
 - Single WAN gateway `PORT1WAN_DHCP` (+ unused `PORT1WAN_DHCP6`); default gateway =
   automatic selection.
-- **No static routes.** (A stale, disabled `192.168.31.0/24 → PORT1WAN_DHCP` route was
-  deleted on 2026-07-03 — the K8s VIP routes come exclusively from **BGP**; a static
-  fallback via WAN would silently blackhole VIP traffic whenever BGP flaps.)
+- **No static routes, no dynamic routing.** The K8s VIPs are on-link in VLAN 30 (Cilium
+  L2 announcements), so pfSense needs no route for them. (Until 2026-11-01 they were BGP
+  /32s in `192.168.31.0/24`, learned via FRR.)
 
 ## Firewall
 
@@ -52,20 +53,12 @@ RFC1918). Only LAN has IPv6 (`track6` from WAN); everything else is IPv4-only.
 | `Admin`                | host    | 192.168.0.2, .3                           | Admin laptops on Wingo network     |
 | `wingo_router`         | host    | 192.168.0.254                             | Upstream router                    |
 | `private_subnets_ipv4` | network | 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 | RFC1918 for inter-segment blocking |
-| `ci_vip_clients`       | host    | 192.168.30.30, .31, .32                   | GitLab + both runners              |
-| `ci_runners`           | host    | 192.168.30.31, .32                        | Runners only                       |
 
-### Floating rules (evaluated first — quick + sloppy)
+### Floating rules
 
-These two rules are the fix for the hairpin/asymmetric-routing problem
-(see [gotchas.md](gotchas.md)). **Never remove or convert to normal interface rules
-without a replacement.** Both: Pass / Quick / interface VM(opt4) / direction **any** /
-TCP / TCP flags **any** / state type **sloppy**.
-
-| Src              | Dst                | Purpose                                                        |
-| ---------------- | ------------------ | -------------------------------------------------------------- |
-| `ci_vip_clients` | 192.168.31.10:443  | GitLab + runners → Cilium Gateway VIP (ArgoCD, K8s apps HTTPS) |
-| `ci_runners`     | 192.168.31.11:3900 | Runners → Garage S3 direct VIP                                 |
+None. The two hairpin rules (`… [hairpin sloppy]`, aliases `k8s_vip_clients` and
+`ci_runners`) that the BGP-routed VIPs needed were removed with the cutover, together
+with their aliases ([gotchas.md](gotchas.md) has the history).
 
 ### Per-interface design pattern
 
@@ -84,7 +77,7 @@ Segment-specific rules worth knowing:
 | opt1 (LG TV)    | → `wingo_router`; block private / pass any                                                                                                                                                                       |
 | opt2 (Wingo TV) | → `wingo_router`; block private / pass any                                                                                                                                                                       |
 | MGT             | Standard pattern                                                                                                                                                                                                 |
-| VM (opt4)       | ICMP + DNS to gateway; **TCP → opt4:ip:179 (BGP)**; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` (API-only, CI template builds); block private / pass any |
+| VM (opt4)       | ICMP + DNS to gateway; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` (API-only, CI template builds); `container1` `.60` → proxmox `:8006` ("Omni infra provider (container1) -> Proxmox (HTTPS)"); block private / pass any |
 | IOT_T           | Standard pattern                                                                                                                                                                                                 |
 | IOT_UT          | → `wingo_router`; block private / pass any — **no** DNS/ICMP allows; most restricted segment                                                                                                                     |
 | ADM_VPN (opt7)  | deprecated — → LAN; → MGT gateway; → VM gateway ([vpn.md](vpn.md))                                                                                                                                               |
@@ -117,9 +110,13 @@ Oddities (see [gotchas.md](gotchas.md)): the TV segments get the upstream router
 MGT hands out the **VM interface's** IP (192.168.30.1) as DNS/NTP rather than its own
 gateway (works, since it's the same box, but inconsistent).
 
-Static mappings exist only on opt4: talos1 `bc:24:11:ca:eb:4a` → .51, talos2
-`bc:24:11:3b:d0:f4` → .52, talos3 `bc:24:11:84:58:a5` → .53. The Talos nodes actually use
-static IPs from their machine config; the mappings are redundant belt-and-braces.
+No static mappings. The Omni-built Kubernetes nodes take dynamic leases from the opt4
+pool (the old `talos1–3` mappings were removed with the cutover). The Cilium LB pool
+`.110–.119` is outside the pool.
+
+Kea hands out `192.168.30.1` as first DNS server on opt4, and Unbound answers empty for
+private `home.rottlr.de` names (below), so the Talos nodes override their resolvers with
+a `ResolverConfig` patch ([gotchas.md](gotchas.md)).
 
 ## DNS resolver (Unbound)
 
@@ -130,6 +127,10 @@ static IPs from their machine config; the mappings are redundant belt-and-braces
 - **Zero host overrides, zero domain overrides**, and DHCP-lease registration is off
   (`regdhcp`/`regdhcpstatic` both false). pfSense therefore does **not** answer for any
   `*.home.rottlr.de` name — internal name resolution rides on the public Cloudflare zone.
+- DNS rebinding protection is on and `home.rottlr.de` is not a `private-domain`, so
+  forwarded answers with private IPs are stripped: clients asking Unbound get an **empty
+  NOERROR** for `vault`, `gitlab`, `talos-prod`, ... Fix (open): `private-domain:
+  "home.rottlr.de"` in the custom options.
   See [dns-and-certificates.md](dns-and-certificates.md).
 
 ## VPN
@@ -150,29 +151,11 @@ No OpenVPN, no IPsec.
 
 ## FRR / BGP
 
-FRR is installed with **bgpd running** (ospfd/ripd/bfdd present but stopped).
-⚠ The REST API v2 exposes **no FRR endpoints** — ASN, neighbors, and route-maps can only be
-inspected via the WebGUI (Services → FRR) or `vtysh`. Documented state (from the WebGUI,
-2026-07-03):
-
-- Local ASN **64512**, router-id `192.168.30.1`, on the VM interface.
-- Peers: talos1–3 (`192.168.30.51–.53`, ASN **64513**); the mgt1 peer (`.41`, ASN 64514)
-  was removed with the management cluster on 2026-10-31. Sessions are MD5-authenticated (secret in Vault
-  `idp/platform/networking/bgp-auth-secret`, synced into the cluster by ESO).
-- Firewall rule "pass TCP opt4 net → opt4:ip:179" admits the sessions.
-
-BGP table snapshot:
-
-```text
-Network           Next Hop                       Path
-192.168.30.0/24   0.0.0.0 (local)
-192.168.31.10/32  192.168.30.51/.52/.53 (ECMP)   64513 i   # Cilium Gateway (prod)
-192.168.31.11/32  192.168.30.51/.52/.53 (ECMP)   64513 i   # garage-s3-lb
-```
-
-All three prod nodes advertise every VIP (multipath), so VIP reachability survives any
-single node failure. The Kubernetes side of BGP is documented in
-[kubernetes.md](kubernetes.md).
+Not used since the 2026-11-01 cutover: the BGP neighbours (`talos1–3`, `.51–.53`, ASN
+64513) and the `opt4:ip:179` rule are deleted, and the `frr` package is uninstalled (the
+"Enable FRR" switch alone stopped only `watchfrr`, leaving `bgpd`/`zebra`/`staticd`/
+`mgmtd` running). Local ASN was 64512. The Vault secret
+`idp/platform/networking/bgp-auth-secret` is gone too.
 
 ## Known pfSense-MCP quirks (for future automation)
 

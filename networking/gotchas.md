@@ -2,99 +2,84 @@
 
 The things that will bite you. The first section is the important one.
 
-## 1. The hairpin: VM subnet → K8s VIPs is asymmetrically routed
+## 1. LoadBalancer VIPs are L2: one node per VIP, and they live in VLAN 30
 
-**Symptom class:** connections from the VM subnet (GitLab, runners) to the Kubernetes
-VIPs (`192.168.31.x`) connect fine and pass small requests, but **stall on anything over
-~64 KiB** (the max unscaled TCP window), timing out after 120 s. Meanwhile clients on
-other segments (e.g. a laptop on 192.168.0.x) work perfectly against the same endpoints.
-This cost multiple days of CI debugging in 2026-06/07 — full forensic log in
-`idp-crossplane-compositions/CI_TECHDOCS_PUBLISH_ISSUE.md`, follow-ups in
-`PFSENSE_FOLLOWUP.md`.
+Since the 2026-11-01 cutover, Cilium answers ARP for the VIPs (`192.168.30.110–.119`)
+itself. Consequences:
 
-**Why:** runners/GitLab (`.30.30–.32`) and the Talos nodes (`.30.51–.53`) share one L2
-segment. The VIPs are BGP /32s with the nodes as next-hops, so:
+- **One node carries each VIP.** The holder of the VIP's Lease
+  (`kube-system/cilium-l2announce-<ns>-<svc>`) takes all its traffic. Failover is lease
+  expiry plus gratuitous ARP (seconds); clients with a stale ARP entry stall until it
+  times out or the GARP lands. To find the holder:
+  `kubectl -n kube-system get lease cilium-l2announce-gateway-cilium-gateway-external`.
+- **The pool shares VLAN 30 with everything else.** Keep it clear of the Kea pool
+  (`.240–.254`, where the nodes get their leases) and of hand-assigned IPs (`.100` is
+  the `media` VM). When the cluster is off, nothing answers for `.110–.119`; don't let a
+  host squat on them (same lesson as the paperless VIP `.10` in [ipam.md](ipam.md)).
+- **No L2 announcements, no VIP.** If the VIPs go dark, check the agents' leases and
+  `k8sClientRateLimit` throttling in the Cilium agent logs before suspecting the network.
 
-```text
-forward:  runner → pfSense 192.168.30.1 → (hairpin, same interface igc2.30) → node → pod
-return:   pod → node → runner  — directly over the Proxmox bridge, NEVER crossing pfSense
-```
+### History: the BGP-era hairpin (gone)
 
-pfSense only ever sees the client→server half. Two pf states are created on `igc2.30`
-per connection (an IN leg owned by the matching interface/floating rule, an OUT leg owned
-by pfSense's **implicit, non-editable "pass out" rule** with strict tracking). The OUT leg
-never sees the SYN-ACK, sticks at `SYN_SENT:CLOSED`, window scaling is never confirmed,
-and pf clamps the flow to an unscaled 65,535-byte window — every byte beyond is silently
-dropped.
+Until the cutover the VIPs were BGP /32s in `192.168.31.0/24`, next-hop the nodes. Traffic
+from VLAN 30 hosts (GitLab, runners) went in and out of pfSense on the same interface,
+while replies came back over the Proxmox bridge directly. pf saw only half of each flow,
+never confirmed window scaling and clamped it to 64 KiB: CI uploads stalled at exactly
+that size (forensics in `idp-crossplane-compositions/CI_TECHDOCS_PUBLISH_ISSUE.md`). Two
+floating quick sloppy-state rules (aliases `k8s_vip_clients`, `ci_runners`) worked around
+it; they were removed with the cutover. If you ever route VIPs through pfSense again
+(BGP, a separate VIP subnet), this comes back.
 
-**The fix (live, do not remove):** floating **quick** rules on the VM interface with
-direction **any**, TCP flags **any**, state type **sloppy** — floating+quick evaluates
-before the implicit pass-out rule, so it owns _both_ leg states:
+## 2. pfSense Unbound must not be a node's first resolver
 
-| Rule                       | Src (alias)                       | Dst                |
-| -------------------------- | --------------------------------- | ------------------ |
-| VM clients → Cilium GW VIP | `ci_vip_clients` = .30.30/.31/.32 | 192.168.31.10:443  |
-| CI runners → Garage S3 VIP | `ci_runners` = .31/.32            | 192.168.31.11:3900 |
-
-Rules of engagement for this traffic pattern:
-
-- Any **new** flow from the VM subnet to a VIP (new client host, new VIP, new port) needs
-  its own floating/quick/any-direction/any-flags/**sloppy** rule (or an extension of the
-  aliases). A normal interface rule will pass the SYN and then die at 64 KiB.
-- After changing these rules, **kill existing states** (Diagnostics → States) or old
-  connections keep their old tracking mode.
-- Interface-tab allow rules for the same traffic are shadowed dead code (the 2026-07-03
-  cleanup already removed the old ones).
-- Debunked theories you may find in older notes: Envoy's 1 MiB buffer (cilium#43359) and
-  a podman MTU-65520 PMTU blackhole — both were red herrings for this problem; the 65520
-  MTU was an artifact of _rootless_ podman, job containers (rootful netavark) use 1500.
-
-**Fast diagnosis if it recurs:** from a runner, sized PUTs — 64 KB passes, 256 KB hangs →
-it's the hairpin. Check Diagnostics → States for a `SYN_SENT:CLOSED` out-leg state on the
-VIP flow. A NodePort control test (runner → node:30xxx, no pfSense in path) passing while
-the VIP path fails confirms it.
-
-## 2. BGP is the only source of VIP routes
-
-A stale static route `192.168.31.0/24 → PORT1WAN_DHCP` used to exist (later disabled,
-deleted 2026-07-03). Don't recreate anything like it: a static fallback via WAN silently
-blackholes VIP traffic whenever the BGP /32s flap. If VIPs are unreachable, debug BGP
-(FRR on pfSense ↔ Cilium), not routing tables.
+The nodes are DHCP clients on `opt4`, and Kea hands out `192.168.30.1` (Unbound) first.
+Unbound's DNS rebinding protection answers **empty NOERROR** for public names that resolve
+to private IPs, i.e. every `*.home.rottlr.de` record (`vault`, `gitlab`, ...). The cluster
+therefore carries a `ResolverConfig` patch (`resolver`: `1.1.1.1`, `1.0.0.1`) in
+`terraform-talos-cluster`. Lasting fix, not yet done: Unbound
+`private-domain: "home.rottlr.de"`, then drop the patch. See
+[dns-and-certificates.md](dns-and-certificates.md).
 
 ## 3. GitOps prune will delete your manual fixes
 
-The ArgoCD apps run with `prune: true` + `selfHeal: true`. A `kubectl apply`'d Service
-(or any resource) that isn't in git gets removed on the next sync — this killed the first
-`garage-s3-lb` mid-testing and produced very confusing "worked, then stopped" symptoms.
-Network changes to the prod cluster go through `argocd-platform-apps` (branch
-`development`).
+The ArgoCD apps run with `prune: true` + `selfHeal: true` (except `argocd` and `cilium`,
+which have `prune: false`). A `kubectl apply`'d Service (or any resource) that isn't in
+git gets removed on the next sync — this killed the first `garage-s3-lb` mid-testing and
+produced very confusing "worked, then stopped" symptoms. Network changes to the prod
+cluster go through `argocd-platform-apps` (branch `development`).
 
 Related: `networkingConfig.enabled` / `gatewayApiCrds.enabled` / `longhorn.enabled` look
 **false** in `argocd-platform-apps/apps/environments/homelab.yaml` but are forced to
-`true` as Helm **parameters** by the Terraform ArgoCD bootstrap
-(`terraform-talos-cluster/modules/argocd/files/root-app-values.yaml.tftpl`) — parameters
-override value files, so flip them in the Terraform module, not in `homelab.yaml`.
+`true` as Helm **parameters** by the root Application
+(`terraform-talos-cluster/manifests/argocd-root-app.yaml.tftpl`) — parameters override
+value files, so flip them in the Terraform template, not in `homelab.yaml`.
 
-## 4. Cilium itself is outside GitOps
+## 4. Cilium, Gateway API and ArgoCD have two version pins
 
-Cilium is a Terraform-managed Helm release (`terraform-talos-cluster/modules/cilium`),
-not an ArgoCD/Flux app. Its values (BGP control plane, Gateway API, kube-proxy
-replacement) drift-check against nothing at runtime. Upgrades happen via Terraform only.
+Each is bootstrapped once by an Omni `one-time` manifest (`terraform-talos-cluster`,
+pins in `omni_cluster.tf`) and then owned by its ArgoCD app in `argocd-platform-apps`.
+Upgrades happen in platform-apps; the Terraform pin only matters for a rebuild, but a
+rebuild from a stale pin means ArgoCD's first sync is an unreviewed upgrade. Renovate
+automerges Helm minors in platform-apps, and that is exactly what happened at the
+cutover: Cilium 1.19 → 1.20 landed while the Terraform pins were still 1.19, and Cilium
+1.20 needs Gateway API 1.6 (its Gateway controller silently disables itself on older
+CRDs: `tlsroutes not found`). Bump the three together and keep both repos in step.
 
 ## 5. Effective pod CIDR is 10.0.0.0/8, not 10.244.0.0/16
 
-Talos machine config declares `podSubnets: 10.244.0.0/16`, but Cilium runs
-`cluster-pool` IPAM with its default `10.0.0.0/8` (/24 per node) and ignores the
-Kubernetes podCIDR. Don't reuse 10.x anywhere in the homelab expecting only 10.244/16 to
-be taken. Consider pinning `clusterPoolIPv4PodCIDRList` explicitly.
+The nodes' `podCIDR` is 10.244.x, but Cilium runs `cluster-pool` IPAM with its default
+`10.0.0.0/8` (/24 per node) and ignores the Kubernetes podCIDR. Don't reuse 10.x anywhere
+in the homelab expecting only 10.244/16 to be taken. Consider `ipam.mode: kubernetes` or
+pinning `clusterPoolIPv4PodCIDRList` explicitly.
 
 ## 6. DNS: everything internal rides on public Cloudflare
 
 No internal authoritative DNS is in any resolution path: pfSense Unbound has zero
-overrides and doesn't register leases; VMs/Talos resolve via 1.1.1.1/1.0.0.1 directly.
-Consequences: private IPs are published in public DNS, and a WAN outage breaks internal
-name resolution. (A former bind9 has been retired; `homelab-ansible/roles/dns` is a
-leftover of it.) Details in [dns-and-certificates.md](dns-and-certificates.md).
+overrides and doesn't register leases (and returns nothing for private answers, see 2);
+VMs and Talos resolve via 1.1.1.1/1.0.0.1. Consequences: private IPs are published in
+public DNS, and a WAN outage breaks internal name resolution. (A former bind9 has been
+retired; `homelab-ansible/roles/dns` is a leftover of it.) Details in
+[dns-and-certificates.md](dns-and-certificates.md).
 
 ## 7. pfSense port labels don't match NIC names
 
@@ -112,15 +97,14 @@ note the IoT/TV segments are more locked down than the WiFi everyone's phone is 
 ## 9. Dormant infrastructure that looks alive in configs/DNS
 
 Stopped but still configured (and still resolvable in DNS): lb1/lb2 + VIP `.30.10`
-(only needed for paperless-ngx; the `.10:6443` K8s API passthrough is flagged for
-removal), container1/paperless, packer (`.30.2` — work paused, not abandoned).
+(only needed for paperless-ngx; the `.10:6443` K8s API passthrough points at the old
+`talos1–3` IPs and is dead), packer (`.30.2` — work paused, not abandoned).
+`container1` is **running** again: it hosts the Omni Proxmox infra provider, which
+creates and deletes the cluster's VMs (it needs the opt4 rule to `192.168.10.21:8006`).
 Don't chase "why can't I reach X" before checking VM state; don't reuse those IPs either.
 
 ## 10. Assorted sharp edges
 
-- **BGP MD5 secret via ESO/Vault**: if the `bgp-auth-secret` ExternalSecret stops
-  syncing, BGP sessions eventually fail and all VIPs go dark. Vault path
-  `idp/platform/networking/bgp-auth-secret`.
 - **Kea DHCP quirks**: no DHCP on LAN/IoT segments; TV segments hand out the Wingo router
   as DNS; MGT hands out `192.168.30.1` (the VM interface) as DNS/NTP.
 - **HAProxy stats `admin:admin`** (dormant, but fix before reviving the LBs).
@@ -139,8 +123,7 @@ Don't chase "why can't I reach X" before checking VM state; don't reuse those IP
 
 ## 11. Tooling limitations hit during discovery (affects future automation)
 
-- pfSense REST API v2: no FRR/BGP endpoints (WebGUI/`vtysh` only);
-  `search_firewall_states` `search_term` broken (fetch all + filter);
+- pfSense REST API v2: `search_firewall_states` `search_term` broken (fetch all + filter);
   `search_openvpn_servers` errors on its default sort field; object IDs shift after
   deletions.
 - Proxmox MCP read tools expose no per-VM NIC/bridge/VLAN config; the vmbr1 ↔ physical

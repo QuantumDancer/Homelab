@@ -8,7 +8,7 @@ those VMs are off; that is normal, not a fault.
 
 `lb2` and the keepalived MASTER/BACKUP failover are kept primarily as a **learning
 exercise** — a single `lb1` serves paperless fine on its own. Kubernetes ingress does
-**not** depend on any of this; that runs via Cilium BGP + Gateway API
+**not** depend on any of this; that runs via Cilium L2 announcements + Gateway API
 ([kubernetes.md](kubernetes.md)). The `.10:6443` K8s API passthrough is **flagged for
 removal**. This page documents the stack as configured in `homelab-ansible`.
 
@@ -35,7 +35,7 @@ Sources: `homelab-ansible/roles/keepalived/`, `inventories/group_vars/lb/keepali
 | ------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
 | `http_in`    | :80                                         | 301 → HTTPS                                                                                                  |
 | `https_in`   | :443 (TLS, certs dir `/etc/haproxy/certs/`) | ACL `paperless.home.rottlr.de` → `container1 192.168.30.60:8000`; **no default backend (TODO in file)**      |
-| `talos`      | **192.168.30.10:6443** (TCP)                | roundrobin → talos1–3 `192.168.30.51–.53:6443` — redundant with the Talos VIP `.50`; **flagged for removal** |
+| `talos`      | **192.168.30.10:6443** (TCP)                | roundrobin → old talos1–3 `192.168.30.51–.53:6443` — **dead** since the Omni cutover (no such nodes); remove |
 | `stats`      | :8404 (TLS) `/stats`                        | ⚠ auth `admin:admin` — flagged "Change this!" in the template                                                |
 | `prometheus` | 127.0.0.1:8405 `/metrics`                   | —                                                                                                            |
 
@@ -53,7 +53,7 @@ certbot with Cloudflare DNS-01 (`roles/certbot/`): `paperless.home.rottlr.de`,
 
 ## Relationship to the rest of the network
 
-This stack predates the Cilium BGP/Gateway setup (as do the legacy
+This stack predates the Cilium Gateway setup (as do the legacy
 `kubernetes-core-services` MetalLB/ingress-nginx manifests). Its only remaining function
-is fronting paperless-ngx on `container1`; the `.10:6443` API passthrough is redundant
-with the Talos VIP `.50` and flagged for removal. Treat `192.168.30.10–.12` as reserved.
+is fronting paperless-ngx on `container1`; the `.10:6443` API passthrough points at
+nodes that no longer exist and is to be removed. Treat `192.168.30.10–.12` as reserved.
