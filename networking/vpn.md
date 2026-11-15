@@ -6,7 +6,7 @@
 ## Tailscale
 
 Purpose: connect the **AWS development environment of the IDP** to the homelab GitLab.
-Setup (see `/home/benjamin/Code/IDP/Platform/terraform-aws-infra/modules/bootstrap`):
+Setup (see `modules/bootstrap` in `idp/platform/idp-terraform-aws-infra`):
 
 - The GitLab server (`gitlab1`) is a node on the tailnet with a `100.x` address.
 - The AWS EKS dev cluster runs the **Tailscale operator**
