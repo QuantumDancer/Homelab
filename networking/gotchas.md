@@ -97,9 +97,9 @@ note the IoT/TV segments are more locked down than the WiFi everyone's phone is 
 
 ## 9. Dormant infrastructure that looks alive in configs/DNS
 
-Stopped but still configured (and still resolvable in DNS): lb1/lb2 + VIP `.30.10`
-(only needed for paperless-ngx; the `.10:6443` K8s API passthrough points at the old
-`talos1–3` IPs and is dead), packer (`.30.2` — work paused, not abandoned).
+Stopped but still configured (and still resolvable in DNS): lb1 (`.30.11` — only needed for
+the apps on `container1`, see [load-balancers.md](load-balancers.md)), packer (`.30.2` —
+work paused, not abandoned).
 `container1` is **running** again: it hosts the Omni Proxmox infra provider, which
 creates and deletes the cluster's VMs (it needs the opt4 rule to `192.168.10.21:8006`).
 Don't chase "why can't I reach X" before checking VM state; don't reuse those IPs either.
@@ -108,7 +108,7 @@ Don't chase "why can't I reach X" before checking VM state; don't reuse those IP
 
 - **Kea DHCP quirks**: no DHCP on LAN/IoT segments; TV segments hand out the Wingo router
   as DNS; MGT hands out `192.168.30.1` (the VM interface) as DNS/NTP.
-- **HAProxy stats `admin:admin`** (dormant, but fix before reviving the LBs).
+- **HAProxy stats `admin:admin`** (dormant, but fix before reviving lb1).
 - **Tailscale is load-bearing for the IDP**: the AWS dev environment reaches GitLab only
   through the tailnet (egress Service in `terraform-aws-infra/modules/bootstrap`) — if
   GitLab's tailscale node or the operator breaks, AWS-side GitOps/CI loses its repo.
@@ -134,8 +134,6 @@ Don't chase "why can't I reach X" before checking VM state; don't reuse those IP
 
 ## 12. Open items
 
-1. Remove the `talos` (`.10:6443`) frontend from the HAProxy config — flagged for
-   removal, redundant with the Talos VIP `.50`.
-2. Move the TV segments (PORT3/PORT4, 192.168.42–43.0/24) to switch ports + VLANs as the
+1. Move the TV segments (PORT3/PORT4, 192.168.42–43.0/24) to switch ports + VLANs as the
    original plan intends.
-3. Remove the leftover `homelab-ansible/roles/dns` (bind9 is retired).
+2. Remove the leftover `homelab-ansible/roles/dns` (bind9 is retired).

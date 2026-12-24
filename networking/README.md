@@ -16,7 +16,7 @@ Kubernetes/Proxmox state, and the git repos (`terraform-infra`, `terraform-talos
 | [kubernetes.md](kubernetes.md)                     | Talos cluster on Omni, Cilium (VXLAN, kube-proxy replacement), L2 announcements, LB-IPAM, Gateway API             |
 | [dns-and-certificates.md](dns-and-certificates.md) | DNS zones and resolution paths (Cloudflare, external-dns), TLS certificate issuance                               |
 | [vpn.md](vpn.md)                                   | Tailscale: AWS IDP ↔ GitLab, remote access, pfSense as subnet router                                              |
-| [load-balancers.md](load-balancers.md)             | HAProxy + keepalived stack (currently dormant)                                                                    |
+| [load-balancers.md](load-balancers.md)             | HAProxy on `lb1` (currently dormant)                                                                              |
 | [gotchas.md](gotchas.md)                           | **Read this before touching anything** — L2 VIPs, DNS, GitOps footguns, the former hairpin, open questions        |
 
 ## Topology overview
@@ -32,7 +32,7 @@ graph TB
 
     Switch --- Proxmox["proxmox-01 (Minis Forum MS-01) — 192.168.10.21 (LAN)<br/>mgmt 192.168.20.21 · JetKVM 192.168.20.22<br/>bridge vmbr1 → VLAN 30"]
 
-    Proxmox --- VMs["VM subnet 192.168.30.0/24 (VLAN 30)<br/>gitlab1 .30 · runners .31/.32 · vault1 .21<br/>homelab-prod nodes .245–.247 (DHCP)<br/>K8s API VIP .50 · LB pool .110–.119<br/>(lb1/lb2 .11/.12 + others stopped)"]
+    Proxmox --- VMs["VM subnet 192.168.30.0/24 (VLAN 30)<br/>gitlab1 .30 · runners .31/.32 · vault1 .21<br/>homelab-prod nodes .245–.247 (DHCP)<br/>K8s API VIP .50 · LB pool .110–.119<br/>(lb1 .11 + others stopped)"]
 
     VMs ---|"Cilium L2 announcements (ARP)"| VIPs["LoadBalancer VIPs in VLAN 30<br/>.110 Cilium Gateway · .111 garage-s3-lb"]
     Omni(("Hosted Omni<br/>(SideroLink)")) -.-|"cluster lifecycle"| VMs

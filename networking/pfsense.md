@@ -7,7 +7,7 @@ in git — this document is the reference.
 
 Installed packages: `Tailscale`, `acme`, `ipsec-profile-wizard`
 (unused), `aws-wizard`, Netgate firmware/Nexus. **No HAProxy on pfSense** (HAProxy lives on
-the lb VMs, see [load-balancers.md](load-balancers.md)). DHCP backend is **Kea** (not ISC).
+`lb1`, see [load-balancers.md](load-balancers.md)). DHCP backend is **Kea** (not ISC).
 
 ## Interfaces and port mapping
 

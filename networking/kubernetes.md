@@ -139,8 +139,6 @@ All records land in the **public** Cloudflare zone — see
    (`omnictl kubeconfig --service-account`). This path needs internet, not VLAN 30.
 2. `talos-prod.home.rottlr.de` → 192.168.30.50 (Talos VIP) — the in-cluster/node path;
    Omni's kubeconfigs don't use it.
-3. The HAProxy `.10:6443` passthrough is **dead**: its backends were the old `talos1–3`
-   IPs ([load-balancers.md](load-balancers.md)).
 
 ## Why the app-of-apps value files look wrong
 

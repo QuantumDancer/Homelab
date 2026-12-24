@@ -63,9 +63,9 @@ PORT3=`igc1`, PORT4=`igc0`.
 `sw-01-mt` is a pure L2 switch and carries a **single** management IP here, with its
 default gateway set to `192.168.20.1`. It previously had stray management addresses on
 VLAN 10 (`.10.10`) and VLAN 30 (`.30.10`) as well; the VLAN 30 one collided with the
-paperless VIP (see below) and the multi-homing broke off-subnet access, so management was
-consolidated onto this VLAN. A managed switch should hold one management IP whose VLAN
-matches its default gateway.
+load balancer VIP in use at the time and the multi-homing broke off-subnet access, so
+management was consolidated onto this VLAN. A managed switch should hold one management IP
+whose VLAN matches its default gateway.
 
 ### 192.168.30.0/24 — VM (VLAN 30)
 
@@ -78,9 +78,7 @@ DHCP leases.
 | --------- | ------------------- | ---- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | .1        | pfSense (opt4 "VM") | —    | —             | Gateway, DNS                                                                                                                                                                   |
 | .2        | packer              | 302  | running       | Packer builder; shell-executor GitLab runner building the RHEL 9 template (`packer-vm-template` CI, main-only)                                                                 |
-| .10       | keepalived VIP      | —    | on-demand     | **Reserved** — HAProxy VIP for paperless-ngx (`paperless.home.rottlr.de`), held by lb1; :6443 K8s API passthrough flagged for removal ([load-balancers.md](load-balancers.md)) |
-| .11       | lb1                 | 311  | **stopped**   | HAProxy MASTER                                                                                                                                                                 |
-| .12       | lb2                 | 312  | **stopped**   | HAProxy BACKUP                                                                                                                                                                 |
+| .11       | lb1                 | 311  | **stopped**   | HAProxy for `paperless`, `firefly` and `firefly-import` ([load-balancers.md](load-balancers.md))                                                                                |
 | .21       | vault1              | 321  | running       | HashiCorp Vault (:8200)                                                                                                                                                        |
 | .30       | gitlab1             | 330  | running       | GitLab CE + registry (:5050), SSH :2222                                                                                                                                        |
 | .31       | gitlab-runner1      | 331  | running       | CI runner (rootful Podman)                                                                                                                                                     |
@@ -92,14 +90,6 @@ DHCP leases.
 | .100      | media               | 2000 | stopped       | Media Server (:8096; pfSense opt1 rule LG TV → `.100:8096`) — `homelab-ansible` inventory `[media]`                                                       |
 | .110–.119 | Cilium LB pool      | —    | virtual       | Cilium LB-IPAM pool `lb-pool` (L2 announcements): Gateway `.110`, `garage-s3-lb` `.111`. Nothing answers ARP while the cluster is off — do not assign |
 | .240–.254 | DHCP pool           | —    | —             | Kea, no static mappings. The `homelab-prod` nodes (VMIDs 100–102, `homelab-prod-control-planes-<id>`) take their leases here, currently `.245–.247` |
-
-> **`192.168.30.10` is a reserved VIP — do not assign it to any host or switch management
-> interface.** It is the keepalived/HAProxy virtual IP fronting `paperless.home.rottlr.de`,
-> owned by lb1 while the load-balancer stack is powered on (on-demand, see
-> [load-balancers.md](load-balancers.md)). The VIP lives only as a secondary address on lb1's
-> `eth0`, so when lb1 is off nothing answers ARP for it — which is exactly how the MikroTik
-> switch (`sw-01-mt`) came to squat on it and break paperless over HTTPS. Anything reaching
-> `.30.10` must go through lb1's HAProxy.
 
 ### 192.168.30.110–.119 — K8s LoadBalancer VIPs (prod)
 
