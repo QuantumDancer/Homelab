@@ -1,7 +1,7 @@
 # VPN
 
 **Tailscale is the only VPN stack.** The former WireGuard `ADM_VPN` was uninstalled on
-2026-11-01. No OpenVPN, no IPsec.
+2026-11-01, and its rules, interface and tunnel config were removed on 2026-12-24. No OpenVPN, no IPsec.
 
 ## Tailscale
 
@@ -29,6 +29,10 @@ exit node; the former BGP VIP range `192.168.31.0/24` was dropped from the adver
 routes on 2026-11-01. These settings are not exposed via the pfSense REST API — check
 _VPN → Tailscale_ in the WebGUI.
 
+- **WebGUI over Tailscale**: `pfsense.home.rottlr.de` points at the VM-segment gateway
+  `192.168.30.1` (since 2026-12-24), not the WAN address `192.168.0.33`, because only
+  `192.168.30.0/24` is routed through the tailnet. The Tailscale rule passes TCP only,
+  so `ping` to pfSense over the tailnet fails while HTTPS/SSH work.
 - **Accept-routes on the home LAN**: a Linux client with `--accept-routes` sends
   `192.168.30.0/24` through Tailscale (routing table 52) even at home, ahead of the
   Wingo static route. If pfSense's `tailscaled` is down, VLAN 30 (GitLab, Vault, the

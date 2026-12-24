@@ -40,7 +40,7 @@ PORT3=`igc1`, PORT4=`igc0`.
 | IP     | Host                  | Notes                                                                                      |
 | ------ | --------------------- | ------------------------------------------------------------------------------------------ |
 | .2, .3 | Admin laptops         | pfSense alias `Admin`; `.2` also whitelisted for GitLab monitoring                         |
-| .33    | pfSense WAN           | DHCP-assigned but stable; Cloudflare record `pfsense.home.rottlr.de` points here (`adm-vpn` too, a leftover of the removed WireGuard VPN: TODO delete in `terraform-infra/environments/homelab/locals.tf`) |
+| .33    | pfSense WAN           | DHCP-assigned but stable. No DNS record: `pfsense.home.rottlr.de` points to `192.168.30.1` |
 | .254   | Wingo/Swisscom router | pfSense alias `wingo_router`; has static routes for the 10/20/30/40 nets via pfSense (the `.32` route was removed with the management cluster, the `.31` route with the 2026-11-01 cutover)          |
 
 ### 192.168.10.0/24 — LAN (VLAN 10)
