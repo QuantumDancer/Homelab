@@ -2,8 +2,9 @@
 
 Netgate SG-4200 Max, pfSense Plus **26.07-RELEASE**, hostname `pfsense.home.rottlr.de`.
 Snapshot 2026-07-03 via the read-only REST API v2 (pfSense MCP), updated 2026-11-01 for
-the Omni cutover (BGP/FRR, hairpin rules, Talos DHCP mappings and WireGuard removed). pfSense config is **not**
-in git — this document is the reference.
+the Omni cutover (BGP/FRR, hairpin rules, Talos DHCP mappings and WireGuard removed) and
+2026-12-24 (last WireGuard rules, interface and tunnel removed; REST API moved to the VM
+interface). pfSense config is **not** in git — this document is the reference.
 
 Installed packages: `Tailscale`, `acme`, `ipsec-profile-wizard`
 (unused), `aws-wizard`, Netgate firmware/Nexus. **No HAProxy on pfSense** (HAProxy lives on
@@ -75,7 +76,7 @@ Segment-specific rules worth knowing:
 | opt1 (LG TV)    | → `wingo_router`; block private / pass any                                                                                                                                                                       |
 | opt2 (Wingo TV) | → `wingo_router`; block private / pass any                                                                                                                                                                       |
 | MGT             | Standard pattern                                                                                                                                                                                                 |
-| VM (opt4)       | ICMP + DNS to gateway; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` (API-only, CI template builds); `container1` `.60` → proxmox `:8006` ("Omni infra provider (container1) -> Proxmox (HTTPS)"); block private / pass any |
+| VM (opt4)       | ICMP + DNS to gateway; runners `.31`/`.32` → proxmox `192.168.10.21:8006` + `:22`; packer `192.168.30.2` → proxmox `:8006` (API-only, CI template builds); `container1` `.60` → proxmox `:8006` ("Omni infra provider (container1) -> Proxmox (HTTPS)"); `dev1` `.70` → proxmox `:8006`; block private / pass any |
 | IOT_T           | Standard pattern                                                                                                                                                                                                 |
 | IOT_UT          | → `wingo_router`; block private / pass any — **no** DNS/ICMP allows; most restricted segment                                                                                                                     |
 | Tailscale group | Pass TCP 100.64.0.0/10 → self (WebGUI access)                                                                                                                                                                    |
@@ -133,8 +134,8 @@ a `ResolverConfig` patch ([gotchas.md](gotchas.md)).
 
 Details in [vpn.md](vpn.md). Summary: Tailscale is the only stack (WebGUI reachable
 from 100.64.0.0/10; subnet router for `192.168.30.0/24`; the tailnet is what lets the
-AWS IDP development environment reach GitLab). WireGuard was uninstalled on 2026-11-01.
-No OpenVPN, no IPsec.
+AWS IDP development environment reach GitLab). WireGuard was uninstalled on 2026-11-01,
+its leftover config removed on 2026-12-24. No OpenVPN, no IPsec.
 
 ## Certificates
 
@@ -154,6 +155,9 @@ Not used since the 2026-11-01 cutover: the BGP neighbours (`talos1–3`, `.51–
 
 ## Known pfSense-MCP quirks (for future automation)
 
+- The REST API answers only on the VM interface address (`192.168.30.1`), which is where
+  `pfsense.home.rottlr.de` points. On any other pfSense address it returns `403`
+  `ENDPOINT_INTERFACE_NOT_ALLOWED`, while the WebGUI keeps working there.
 - `search_firewall_states` `search_term` returns false empties — fetch all states
   (paginate, ~200/page) and filter locally.
 - `search_openvpn_servers` errors on its default sort field (harmless; no OpenVPN
