@@ -133,9 +133,8 @@ a `ResolverConfig` patch ([gotchas.md](gotchas.md)).
 ## VPN
 
 Details in [vpn.md](vpn.md). Summary: Tailscale is the only stack (WebGUI reachable
-from 100.64.0.0/10; subnet router for `192.168.30.0/24`; the tailnet is what lets the
-AWS IDP development environment reach GitLab). WireGuard was uninstalled on 2026-11-01,
-its leftover config removed on 2026-12-24. No OpenVPN, no IPsec.
+from 100.64.0.0/10; subnet router for `192.168.30.0/24`). WireGuard was uninstalled on
+2026-11-01, its leftover config removed on 2026-12-24. No OpenVPN, no IPsec.
 
 ## Certificates
 

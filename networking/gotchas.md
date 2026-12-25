@@ -108,9 +108,9 @@ Don't chase "why can't I reach X" before checking VM state; don't reuse those IP
 
 - **Kea DHCP quirks**: no DHCP on LAN/IoT segments; TV segments hand out the Wingo router
   as DNS; MGT hands out `192.168.30.1` (the VM interface) as DNS/NTP.
-- **Tailscale is load-bearing for the IDP**: the AWS dev environment reaches GitLab only
-  through the tailnet (egress Service in `terraform-aws-infra/modules/bootstrap`) — if
-  GitLab's tailscale node or the operator breaks, AWS-side GitOps/CI loses its repo.
+- **The IDP's AWS dev environment can't reach GitLab any more**: its code still expects
+  `gitlab1` on the tailnet, but Tailscale was removed there on 2026-12-25. See
+  [vpn.md](vpn.md) before bringing it back.
 - **`network_mtu = 0`** in the runner `config.toml.j2` is deliberate — left untouched
   pending a clean retest; job-container MTU is 1500 (rootful netavark).
 - **proxmox-01 memory at ~95%** — no headroom; a networking VM (or anything) OOMing under

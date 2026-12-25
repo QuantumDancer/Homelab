@@ -15,7 +15,7 @@ Kubernetes/Proxmox state, and the git repos (`terraform-infra`, `terraform-talos
 | [pfsense.md](pfsense.md)                           | pfSense: interfaces, firewall rules, NAT, DHCP, DNS resolver, certificates                                        |
 | [kubernetes.md](kubernetes.md)                     | Talos cluster on Omni, Cilium (VXLAN, kube-proxy replacement), L2 announcements, LB-IPAM, Gateway API             |
 | [dns-and-certificates.md](dns-and-certificates.md) | DNS zones and resolution paths (Cloudflare, external-dns), TLS certificate issuance                               |
-| [vpn.md](vpn.md)                                   | Tailscale: AWS IDP ↔ GitLab, remote access, pfSense as subnet router                                              |
+| [vpn.md](vpn.md)                                   | Tailscale: remote access, pfSense as subnet router                                                                |
 | [load-balancers.md](load-balancers.md)             | HAProxy on `lb1` (currently dormant)                                                                              |
 | [gotchas.md](gotchas.md)                           | **Read this before touching anything** — L2 VIPs, DNS, GitOps footguns, the former hairpin, open questions        |
 
@@ -47,8 +47,7 @@ cloud-init. One Talos Kubernetes cluster (`homelab-prod`, built and upgraded by 
 VMs created by the Omni Proxmox infra provider on `container1`) runs Cilium and answers
 ARP for its LoadBalancer VIPs (`192.168.30.110–.119`) directly in VLAN 30 via L2
 announcements. The VIPs are ordinary addresses on the VM segment: no BGP, no extra
-subnet. Remote access is via Tailscale (which also
-connects the AWS IDP development environment to GitLab).
+subnet. Remote access is via Tailscale on pfSense.
 
 ## The one gotcha you must know
 

@@ -5,17 +5,14 @@
 
 ## Tailscale
 
-Purpose: connect the **AWS development environment of the IDP** to the homelab GitLab.
-Setup (see `modules/bootstrap` in `idp/platform/idp-terraform-aws-infra`):
+Purpose: remote access to the homelab, through pfSense.
 
-- The GitLab server (`gitlab1`) is a node on the tailnet with a `100.x` address.
-- The AWS EKS dev cluster runs the **Tailscale operator**
-  (`modules/bootstrap/tailscale.tf`) plus a small `tailscale-config` chart that creates a
-  **ProxyClass** and a **GitLab egress Service** annotated with
-  `tailscale.com/tailnet-ip: <GitLab tailnet IP>` — the operator spawns a proxy pod that
-  joins the tailnet, so in-cluster workloads reach GitLab through a regular
-  Kubernetes Service.
-- pfSense also runs the Tailscale package; the only firewall integration is a rule
+- `gitlab1` is **not on the tailnet any more**: Tailscale was removed there on 2026-12-25. It
+  connected the AWS development environment of the IDP to GitLab. That environment is torn
+  down and the IDP is archived, but its Terraform code (`modules/bootstrap` in
+  `idp/platform/idp-terraform-aws-infra`) still expects GitLab on the tailnet. Bringing it
+  back needs a new way to reach GitLab first.
+- pfSense runs the Tailscale package; the only firewall integration is a rule
   allowing TCP from `100.64.0.0/10` to pfSense itself ("Allow pfSense WebGUI access from
   Tailscale network") — a secondary/emergency management path.
 
