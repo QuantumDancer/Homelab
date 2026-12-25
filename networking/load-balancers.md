@@ -19,7 +19,7 @@ not worth maintaining.
 | ------------ | ------------------------------------------- | ----------------------------------------------------------------------------- |
 | `http_in`    | :80                                         | 301 → HTTPS                                                                   |
 | `https_in`   | :443 (TLS, certs dir `/etc/haproxy/certs/`) | by hostname, see below; **no default backend (TODO in file)**                 |
-| `stats`      | :8404 (TLS) `/stats`                        | ⚠ auth `admin:admin` — flagged "Change this!" in the template                 |
+| `stats`      | :8404 (TLS) `/stats`                        | read-only, login from the encrypted file of the group `lb`                    |
 | `prometheus` | 127.0.0.1:8405 `/metrics`                   | —                                                                             |
 
 | Hostname                         | Backend                          |

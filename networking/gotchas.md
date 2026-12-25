@@ -108,7 +108,6 @@ Don't chase "why can't I reach X" before checking VM state; don't reuse those IP
 
 - **Kea DHCP quirks**: no DHCP on LAN/IoT segments; TV segments hand out the Wingo router
   as DNS; MGT hands out `192.168.30.1` (the VM interface) as DNS/NTP.
-- **HAProxy stats `admin:admin`** (dormant, but fix before reviving lb1).
 - **Tailscale is load-bearing for the IDP**: the AWS dev environment reaches GitLab only
   through the tailnet (egress Service in `terraform-aws-infra/modules/bootstrap`) — if
   GitLab's tailscale node or the operator breaks, AWS-side GitOps/CI loses its repo.
