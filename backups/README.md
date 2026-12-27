@@ -146,6 +146,16 @@ Configured **directly on proxmox-01** (via `pvesm`/`pvesh`), _not_ managed by an
 3. `gitlab-ctl reconfigure`, stop `puma`/`sidekiq`, then
    `gitlab-backup restore BACKUP=<timestamp>`, `gitlab-ctl restart`,
    `gitlab-rake gitlab:check SANITIZE=true`.
+4. Empty the image cache (dependency proxy): the backup has the list of its images, but not
+   the images. In the group that holds the cache → _Operate → Dependency Proxy_ → **Clear
+   cache**. This only marks the images. A minute later, delete them on gitlab1:
+
+   ```bash
+   sudo gitlab-rails runner 'DependencyProxy::CleanupDependencyProxyWorker.new.perform'
+   ```
+
+   Repeat that if the page still lists images. This comes from GitLab's code for 19.7.0,
+   nobody has tried it yet.
 
 ### Paperless
 
